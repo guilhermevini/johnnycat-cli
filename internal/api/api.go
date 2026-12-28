@@ -1,0 +1,182 @@
+// Package api é o cliente HTTP da API do johnnycat.
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+type Client struct {
+	Host      string
+	Token     string
+	UserAgent string
+	http      *http.Client
+}
+
+// Error é a resposta de erro da API.
+type Error struct {
+	Status  int    `json:"-"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (e *Error) Error() string { return e.Message }
+
+// New recusa HTTP sem TLS fora da própria máquina: token e secrets iriam em claro.
+func New(host, token, version string) (*Client, error) {
+	host = strings.TrimRight(host, "/")
+	u, err := url.Parse(host)
+	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return nil, fmt.Errorf("endereço inválido: %q", host)
+	}
+	if u.Scheme == "http" && u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback() {
+		return nil, fmt.Errorf("%s não usa HTTPS; HTTP só é aceito em localhost", host)
+	}
+	return &Client{Host: host, Token: token, UserAgent: "johnnycat-cli/" + version, http: &http.Client{
+		Timeout: 30 * time.Second,
+		// A API não redireciona. Seguir um redirect poderia levar o token a outro lugar.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}}, nil
+}
+
+func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.Host+"/api/v1"+path, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("User-Agent", c.UserAgent)
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("não foi possível falar com %s: %w", c.Host, err)
+	}
+	defer res.Body.Close()
+	raw, err := io.ReadAll(res.Body)
+	if err != nil {
+		return err
+	}
+	if res.StatusCode >= 300 {
+		var e struct{ Error *Error }
+		if json.Unmarshal(raw, &e) != nil || e.Error == nil {
+			return fmt.Errorf("%s respondeu com status %d", c.Host, res.StatusCode)
+		}
+		e.Error.Status = res.StatusCode
+		return e.Error
+	}
+	if out == nil || res.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("resposta inesperada de %s: %w", c.Host, err)
+	}
+	return nil
+}
+
+type Me struct {
+	Type        string `json:"type"` // user ou service
+	Name        string `json:"name"`
+	Email       string `json:"email"`
+	ProjectID   string `json:"project_id"`
+	Project     string `json:"project"`
+	Environment string `json:"environment"`
+}
+
+func (c *Client) Me(ctx context.Context) (m Me, err error) {
+	err = c.do(ctx, "GET", "/me", nil, &m)
+	return
+}
+
+func (c *Client) Logout(ctx context.Context) error {
+	return c.do(ctx, "POST", "/auth/logout", nil, nil)
+}
+
+type Device struct {
+	DeviceCode      string `json:"device_code"`
+	UserCode        string `json:"user_code"`
+	VerificationURI string `json:"verification_uri"`
+	ExpiresIn       int    `json:"expires_in"`
+	Interval        int    `json:"interval"`
+}
+
+func (c *Client) StartDevice(ctx context.Context, hostname string) (d Device, err error) {
+	err = c.do(ctx, "POST", "/auth/device", map[string]string{"hostname": hostname}, &d)
+	return
+}
+
+func (c *Client) PollDevice(ctx context.Context, deviceCode string) (string, error) {
+	var out struct{ Token string }
+	err := c.do(ctx, "POST", "/auth/device/token", map[string]string{"device_code": deviceCode}, &out)
+	return out.Token, err
+}
+
+type Project struct {
+	ID            string   `json:"id"`
+	Slug          string   `json:"slug"`
+	WorkspaceID   string   `json:"workspace_id"`
+	WorkspaceName string   `json:"workspace_name"`
+	Environments  []string `json:"environments"`
+}
+
+func (c *Client) Projects(ctx context.Context) ([]Project, error) {
+	var out struct{ Projects []Project }
+	err := c.do(ctx, "GET", "/projects", nil, &out)
+	return out.Projects, err
+}
+
+// Env aponta para um ambiente de um projeto.
+type Env struct{ ProjectID, Name string }
+
+func (e Env) path() string {
+	return "/projects/" + url.PathEscape(e.ProjectID) + "/environments/" + url.PathEscape(e.Name) + "/secrets"
+}
+
+type Secret struct {
+	Name      string    `json:"name"`
+	Value     string    `json:"value"`
+	Version   int       `json:"version"`
+	UpdatedBy string    `json:"updated_by"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func (c *Client) Secrets(ctx context.Context, e Env, values bool) ([]Secret, error) {
+	var out struct{ Secrets []Secret }
+	path := e.path()
+	if !values {
+		path += "?names_only=true"
+	}
+	err := c.do(ctx, "GET", path, nil, &out)
+	return out.Secrets, err
+}
+
+func (c *Client) Secret(ctx context.Context, e Env, name string) (s Secret, err error) {
+	err = c.do(ctx, "GET", e.path()+"/"+url.PathEscape(name), nil, &s)
+	return
+}
+
+type Changes struct{ Changed, Deleted []string }
+
+func (c *Client) Update(ctx context.Context, e Env, set map[string]string, del []string) (ch Changes, err error) {
+	err = c.do(ctx, "PATCH", e.path(), map[string]any{"set": set, "delete": del}, &ch)
+	return
+}

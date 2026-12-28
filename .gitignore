@@ -32,3 +32,8 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+/johnnycat
+/bin/
+/dist/
+.DS_Store
