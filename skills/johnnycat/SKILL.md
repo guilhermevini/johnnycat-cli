@@ -193,6 +193,7 @@ The texts follow the system language and may come in Portuguese. Commands, flags
 | `x has no environment "y" (available: ...)` | `x não tem o ambiente "y" (existem: ...)` | use one of the listed environments |
 | `more than one workspace has the project "x"` | `mais de um workspace tem o projeto "x"` | use the id shown in `johnnycat projects` |
 | `the token in JOHNNYCAT_TOKEN is only valid for p/e` | `o token em JOHNNYCAT_TOKEN só vale para p/e` | the service token belongs to another environment; do not try to work around it |
+| `This workspace requires two-step verification…` | `Este workspace exige a verificação em duas etapas…` | the workspace owner requires it and the person has not turned it on; tell them to do it in the dashboard, on the Account page. You cannot do it for them. |
 | `... needs confirmation: run the command again with --yes` | `... exige confirmação: repita o comando com --yes` | follow "Removing and touching production" |
 
 A permission error means that the person's role or the token does not allow the action. Tell them; do not look for another way.
