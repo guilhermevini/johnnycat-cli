@@ -65,6 +65,13 @@ Um agente de código, como o Claude Code, usa o CLI com o seu login: o que ele f
 - Grave você mesmo os valores sensíveis, com `johnnycat secrets set NOME`, que pede o valor sem exibir. Se o agente rodar `secrets set NOME=valor`, o valor fica na conversa e no histórico do shell.
 - O agente não tem terminal interativo, então remoções e gravações em produção só passam com `--yes`. Leia o comando antes de aprovar.
 
+Essas regras estão numa [skill](skills/johnnycat/SKILL.md) que o agente carrega sozinho quando o assunto aparece. Para instalar no Claude Code, copie a pasta para `~/.claude/skills/` (vale para todos os seus projetos) ou para `.claude/skills/` do repositório (vale para o time):
+
+```sh
+git clone --depth 1 https://github.com/guilhermevini/johnnycat-cli /tmp/johnnycat-cli
+mkdir -p ~/.claude/skills && cp -R /tmp/johnnycat-cli/skills/johnnycat ~/.claude/skills/
+```
+
 ## CI e servidores
 
 Crie um service token no painel e defina `JOHNNYCAT_TOKEN`. Ele já determina o projeto e o ambiente, então não precisa de `setup`:
