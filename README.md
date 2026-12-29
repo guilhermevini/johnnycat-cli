@@ -51,9 +51,29 @@ johnnycat init --from appsettings.json --yes --json
 | `setup` | only links the folder to a project and environment |
 | `secrets import FILE` | sets everything from a `.env` or JSON file |
 | `secrets download -f env\|docker\|json\|yaml` | exports |
+| `secrets diff [ENV] OTHER` | compares two environments, without values |
 | `projects`, `whoami`, `logout` | |
 
 `init` and `setup` write `.johnnycat.yaml`, which has no secrets and can go to Git.
+
+## Comparing environments
+
+`secrets diff` answers "does stg have all that prd has?" without showing a value. The server compares and returns only the names:
+
+```console
+$ johnnycat secrets diff stg prd
+DATABASE_URL  different value
+SENTRY_DSN    only in prd
+```
+
+With one environment, the folder's environment is compared with it. The command exits with code 1 when there is a difference, so it can gate a pipeline. Values that differ between environments are usually the normal case: `--names-only` counts only missing names, and that form reads nothing and stays out of the audit log.
+
+```sh
+johnnycat secrets diff prd --names-only || echo "something is missing"
+johnnycat secrets diff stg prd --json
+```
+
+Comparing values is recorded in the audit log as a comparison and takes a person's login: a service token reaches a single environment.
 
 ## Importing JSON
 
@@ -103,7 +123,7 @@ The confirmation protects against mistakes. Who can change what is still decided
 
 ## Output for programs
 
-`secrets`, `secrets set`, `secrets delete`, `secrets import`, `init`, `projects` and `whoami` accept `--json` and write a single document to standard output. Errors go to standard error, with a non-zero exit code.
+`secrets`, `secrets set`, `secrets delete`, `secrets import`, `secrets diff`, `init`, `projects` and `whoami` accept `--json` and write a single document to standard output. Errors go to standard error, with a non-zero exit code.
 
 ```sh
 johnnycat secrets --json          # names, versions and dates; values only with --show

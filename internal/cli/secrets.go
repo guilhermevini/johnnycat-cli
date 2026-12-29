@@ -69,7 +69,7 @@ func (a *app) secretsCmd() *cobra.Command {
 	root := &cobra.Command{Use: "secrets", Short: tr.SecretsShort.String(), Args: cobra.NoArgs, RunE: list}
 	root.Flags().BoolVar(&show, "show", false, tr.FlagShow.String())
 	a.jsonFlag(root)
-	root.AddCommand(a.getCmd(), a.setCmd(), a.deleteCmd(), a.importCmd(), a.downloadCmd())
+	root.AddCommand(a.getCmd(), a.setCmd(), a.deleteCmd(), a.importCmd(), a.downloadCmd(), a.diffCmd())
 	return root
 }
 

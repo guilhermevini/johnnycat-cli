@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,6 +23,7 @@ import (
 type fake struct {
 	*httptest.Server
 	secrets  map[string]string
+	envs     map[string]map[string]string // per environment, when a test needs more than one
 	calls    []string
 	langs    []string // Accept-Language of each call
 	readOnly bool
@@ -59,9 +61,37 @@ func newFake(t *testing.T) *fake {
 				map[string]any{"id": "id2", "slug": "web", "workspace_name": "Acme", "environments": []string{"dev"}},
 				map[string]any{"id": "id3", "slug": "web", "workspace_name": "Other", "environments": []string{"dev"}},
 			}})
+		case strings.HasSuffix(r.URL.Path, "/secrets/compare"):
+			if auth == "Bearer svc" {
+				w.WriteHeader(403)
+				io.WriteString(w, `{"error":{"code":"forbidden","message":"Sem permissão."}}`)
+				return
+			}
+			here, there := f.envs[strings.Split(r.URL.Path, "/")[6]], f.envs[r.URL.Query().Get("with")]
+			d := map[string]any{"only_here": []string{}, "only_there": []string{}, "different": []string{}, "equal": 0}
+			for _, k := range slices.Sorted(maps.Keys(here)) {
+				switch v, ok := there[k]; {
+				case !ok:
+					d["only_here"] = append(d["only_here"].([]string), k)
+				case v != here[k]:
+					d["different"] = append(d["different"].([]string), k)
+				default:
+					d["equal"] = d["equal"].(int) + 1
+				}
+			}
+			for _, k := range slices.Sorted(maps.Keys(there)) {
+				if _, ok := here[k]; !ok {
+					d["only_there"] = append(d["only_there"].([]string), k)
+				}
+			}
+			put(d)
 		case strings.HasSuffix(r.URL.Path, "/secrets") && r.Method == "GET":
 			list := []any{}
-			for k, v := range f.secrets {
+			secrets := f.secrets
+			if f.envs != nil {
+				secrets = f.envs[strings.Split(r.URL.Path, "/")[6]]
+			}
+			for k, v := range secrets {
 				s := map[string]any{"name": k, "version": 1}
 				if r.URL.Query().Get("names_only") == "" {
 					s["value"] = v

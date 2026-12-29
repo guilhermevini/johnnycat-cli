@@ -45,6 +45,8 @@ var T = struct {
 	DeleteUse, DeleteShort                                             Msg
 	ImportUse, ImportShort, ImportLong, ImportEmpty                    Msg
 	FlagImportFormat, ImportSkipped                                    Msg
+	DiffUse, DiffShort, DiffLong, DiffExample, FlagNamesOnly           Msg
+	DiffSame, DiffOnlyIn, DiffValue, DiffNone, DiffNoneNames           Msg
 	ConfirmHelp, FlagYes, AndMore                                      Msg
 	ConfirmSetPrompt, ConfirmDeletePrompt                              Msg
 	ConfirmSetRequired, ConfirmDeleteRequired, CancelledNothingChanged Msg
@@ -319,6 +321,61 @@ var T = struct {
 	FlagPreserveEnv: Msg{
 		PT: "mantém o valor já definido no ambiente quando houver conflito",
 		EN: "keep the value already set in the environment when there is a conflict",
+	},
+
+	DiffUse: Msg{
+		PT: "diff [AMBIENTE] OUTRO",
+		EN: "diff [ENVIRONMENT] OTHER",
+	},
+	DiffShort: Msg{
+		PT: "Compara dois ambientes sem mostrar valores",
+		EN: "Compare two environments without showing values",
+	},
+	DiffLong: Msg{
+		PT: `Mostra os nomes que só existem em um dos dois ambientes e os que têm valor diferente. Nenhum valor é exibido.
+Com um ambiente só, compara o ambiente da pasta com ele.
+
+Sai com código 1 quando há diferença e 0 quando não há. Valores diferentes entre ambientes costumam ser o normal:
+com --names-only só os nomes contam, e a comparação não entra na auditoria.
+
+Comparar valores exige login de pessoa: um service token alcança um ambiente só.`,
+		EN: `Shows the names that exist in only one of the two environments and the ones whose value differs. No value is shown.
+With a single environment, the folder's environment is compared with it.
+
+Exits with code 1 when there is a difference and 0 when there is none. Different values between environments are
+usually the normal case: with --names-only only the names count, and the comparison stays out of the audit log.
+
+Comparing values takes a person's login: a service token reaches a single environment.`,
+	},
+	DiffExample: Msg{
+		PT: `  johnnycat secrets diff stg prd
+  johnnycat secrets diff prd --names-only   # o ambiente da pasta tem tudo que o prd tem?`,
+		EN: `  johnnycat secrets diff stg prd
+  johnnycat secrets diff prd --names-only   # does the folder's environment have all that prd has?`,
+	},
+	FlagNamesOnly: Msg{
+		PT: "considera só os nomes, sem comparar valores",
+		EN: "consider only the names, without comparing values",
+	},
+	DiffSame: Msg{
+		PT: "escolha dois ambientes diferentes",
+		EN: "choose two different environments",
+	},
+	DiffOnlyIn: Msg{
+		PT: "só em %s",
+		EN: "only in %s",
+	},
+	DiffValue: Msg{
+		PT: "valor diferente",
+		EN: "different value",
+	},
+	DiffNone: Msg{
+		PT: "%s e %s têm os mesmos secrets com os mesmos valores (%d).",
+		EN: "%s and %s have the same secrets with the same values (%d).",
+	},
+	DiffNoneNames: Msg{
+		PT: "%s e %s têm os mesmos nomes (%d).",
+		EN: "%s and %s have the same names (%d).",
 	},
 
 	SecretsShort: Msg{

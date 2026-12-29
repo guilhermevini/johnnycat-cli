@@ -15,6 +15,7 @@ You use the CLI with the person's login. Everything you do shows up in the audit
 
 - For a program to use the secrets, run `johnnycat run -- command`. Nothing is printed.
 - To know which secrets exist, run `johnnycat secrets --json`. It lists names, versions and dates, without values.
+- To know what is missing in an environment, run `johnnycat secrets diff OTHER --names-only --json` (or `diff ENV OTHER`). It compares names only, shows no value and exits with code 1 when something differs: that exit code is the answer, not a failure. Without `--names-only` it also says which values differ, still without showing them; that form needs a person's login and is recorded in the audit log.
 - Do not run `johnnycat secrets --show`, `johnnycat secrets get` or `johnnycat secrets download` without `-o`. All three write values to the output.
 - Do not run `johnnycat run -- env`, `printenv`, `echo $NAME` or anything that prints the environment.
 - Do not write the secrets to a file to read the file afterwards.

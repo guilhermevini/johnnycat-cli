@@ -178,6 +178,19 @@ func (c *Client) Secret(ctx context.Context, e Env, name string) (s Secret, err 
 	return
 }
 
+// Comparison says how an environment differs from another, without any value.
+type Comparison struct {
+	OnlyHere  []string `json:"only_here"`
+	OnlyThere []string `json:"only_there"`
+	Different []string `json:"different"`
+	Equal     int      `json:"equal"`
+}
+
+func (c *Client) Compare(ctx context.Context, e Env, with string) (d Comparison, err error) {
+	err = c.do(ctx, "GET", e.path()+"/compare?with="+url.QueryEscape(with), nil, &d)
+	return
+}
+
 type Changes struct{ Changed, Deleted []string }
 
 func (c *Client) Update(ctx context.Context, e Env, set map[string]string, del []string) (ch Changes, err error) {
