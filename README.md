@@ -42,6 +42,7 @@ johnnycat init --from appsettings.json --yes --json
 | Command | What it does |
 | --- | --- |
 | `run [-e prd] -- cmd` | runs the command; `--command '...'` uses the shell |
+| `run --mount FILE -- cmd` | hands the secrets over as a temporary file instead |
 | `secrets [--show]` | lists names; `--show` includes the values |
 | `secrets get NAME` | writes one value |
 | `secrets set NAME` | asks for the value without showing it, or reads it from standard input |
@@ -55,6 +56,25 @@ johnnycat init --from appsettings.json --yes --json
 | `projects`, `whoami`, `logout` | |
 
 `init` and `setup` write `.johnnycat.yaml`, which has no secrets and can go to Git.
+
+## Programs that read a file
+
+Some programs only read configuration from a file. `run --mount` gives them one that exists only while the command runs:
+
+```sh
+johnnycat run --mount .env -- npm start
+johnnycat run --mount config.json -- ./app
+johnnycat run --mount settings --mount-format yaml -- ./app
+```
+
+- On Linux and macOS the file is a named pipe: the content is never written to disk. It can be read as many times as the program wants while it runs.
+- The file is removed when the command ends, also when it fails or is stopped by a signal. If `johnnycat` itself is killed with `SIGKILL`, an empty pipe is left behind, with no content in it.
+- A file that already exists at that path is never overwritten: the command refuses.
+- With `--mount` the values go only to the file, not to the environment variables.
+- The format comes from the extension (`.json`, `.yaml`, `.yml`; anything else is `env`) or from `--mount-format env|docker|json|yaml`.
+- `johnnycat` stays running as the parent of the command, passes signals on and exits with the command's exit code.
+
+Two limits. A program that needs to seek in the file, or that checks that it is a regular file, cannot read a pipe. And a pipe does not cross a Docker bind mount as a file with content: for containers, use `johnnycat run -- docker compose up` or `secrets download -o` into a `tmpfs` such as `/run`. On Windows `--mount` is refused.
 
 ## Comparing environments
 

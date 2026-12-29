@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -379,14 +381,34 @@ func (a *app) choose(label string, items []string) (int, error) {
 }
 
 func (a *app) runCmd() *cobra.Command {
-	var command string
+	var command, mount, mountFormat string
 	var preserve bool
 	cmd := &cobra.Command{
-		Use: tr.RunUse.String(), Short: tr.RunShort.String(),
+		Use: tr.RunUse.String(), Short: tr.RunShort.String(), Long: tr.RunLong.String(),
 		Example: tr.RunExample.String(),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if (command == "") == (len(args) == 0) {
 				return tr.RunNeedCommand.Errorf()
+			}
+			if mount == "" && mountFormat != "" {
+				return tr.MountFormatAlone.Errorf()
+			}
+			if mount != "" {
+				// Everything that can refuse comes before the values are read.
+				if !canMount {
+					return tr.MountUnsupported.Errorf()
+				}
+				if mountFormat == "" {
+					mountFormat = formatOf(mount)
+				}
+				if !slices.Contains(formats, mountFormat) {
+					return tr.BadFormat.Errorf(strings.Join(formats, ", "))
+				}
+				if _, err := os.Lstat(mount); err == nil {
+					return tr.MountExists.Errorf(mount)
+				} else if !errors.Is(err, fs.ErrNotExist) {
+					return err
+				}
 			}
 			vars, err := a.values(cmd.Context())
 			if err != nil {
@@ -395,13 +417,34 @@ func (a *app) runCmd() *cobra.Command {
 			if command != "" {
 				args = shell(command)
 			}
-			return execute(args, mergeEnv(os.Environ(), vars, preserve))
+			if mount == "" {
+				return execute(args, mergeEnv(os.Environ(), vars, preserve))
+			}
+			text, err := render(mountFormat, vars)
+			if err != nil {
+				return err
+			}
+			// With a mounted file the values go only there, not also into the environment.
+			return a.runMounted(args, os.Environ(), mount, text)
 		},
 	}
+	cmd.Flags().StringVar(&mount, "mount", "", tr.FlagMount.String())
+	cmd.Flags().StringVar(&mountFormat, "mount-format", "", tr.FlagMountFormat.Sprintf(strings.Join(formats, ", ")))
 	cmd.Flags().StringVar(&command, "command", "", tr.FlagCommand.String())
 	cmd.Flags().BoolVar(&preserve, "preserve-env", false, tr.FlagPreserveEnv.String())
 	cmd.Flags().SetInterspersed(false)
 	return cmd
+}
+
+// formatOf guesses the format of a mounted file from its name; .env is the default.
+func formatOf(path string) string {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".json":
+		return "json"
+	case ".yaml", ".yml":
+		return "yaml"
+	}
+	return "env"
 }
 
 func mergeEnv(base []string, vars map[string]string, preserve bool) []string {

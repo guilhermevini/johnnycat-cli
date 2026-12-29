@@ -66,6 +66,15 @@ johnnycat run --command 'npm run build && npm test'
 
 Use `--command` when you need a shell (pipes, `&&`, variables). When a variable already exists in the environment, the johnnycat value wins; `--preserve-env` reverses that.
 
+When the program only reads configuration from a file, mount one instead of downloading it:
+
+```sh
+johnnycat run --mount .env -- npm start
+johnnycat run --mount config.json -- ./app
+```
+
+The file exists only while the command runs, is a pipe with nothing written to disk (Linux and macOS) and is removed at the end. Do not open it yourself: reading it prints the values. `--mount` refuses a path that already exists, so pick a name that is free, and with it the values are not in the environment variables. It does not work for a container reading through a bind mount, nor on Windows.
+
 To check a secret without revealing the value, look only at whether it exists and at its size:
 
 ```sh

@@ -33,8 +33,10 @@ var T = struct {
 	NoProject, NeedEnv                                               Msg
 
 	// run
-	RunUse, RunShort, RunExample, RunNeedCommand Msg
-	FlagCommand, FlagPreserveEnv                 Msg
+	RunUse, RunShort, RunLong, RunExample, RunNeedCommand Msg
+	FlagMount, FlagMountFormat, MountExists               Msg
+	MountUnsupported, MountFormatAlone                    Msg
+	FlagCommand, FlagPreserveEnv                          Msg
 
 	// secrets
 	SecretsShort, FlagShow, ColName, ColValue, ColVersion              Msg
@@ -306,9 +308,43 @@ var T = struct {
 		PT: "Roda um comando com os secrets no ambiente",
 		EN: "Run a command with the secrets in its environment",
 	},
+	RunLong: Msg{
+		PT: `Roda um comando com os secrets do ambiente nas variáveis de ambiente dele.
+
+Para programas que só leem configuração de arquivo, --mount entrega os secrets por um arquivo que só existe
+enquanto o comando roda. No Linux e no macOS ele é um pipe nomeado: o conteúdo não é gravado em disco, e o
+arquivo é removido quando o comando termina. Com --mount os valores vão só para o arquivo, não para as
+variáveis de ambiente. Um arquivo que já existe nesse caminho nunca é sobrescrito.`,
+		EN: `Runs a command with the environment's secrets in its environment variables.
+
+For programs that only read configuration from a file, --mount hands the secrets over through a file that
+exists only while the command runs. On Linux and macOS it is a named pipe: the content is not written to
+disk, and the file is removed when the command ends. With --mount the values go only to the file, not to
+the environment variables. A file that already exists at that path is never overwritten.`,
+	},
 	RunExample: Msg{
-		PT: "  johnnycat run -- npm start\n  johnnycat run -e prd -- ./migrate up\n  johnnycat run --command 'echo $API_URL | wc -c'",
-		EN: "  johnnycat run -- npm start\n  johnnycat run -e prd -- ./migrate up\n  johnnycat run --command 'echo $API_URL | wc -c'",
+		PT: "  johnnycat run -- npm start\n  johnnycat run -e prd -- ./migrate up\n  johnnycat run --command 'echo $API_URL | wc -c'\n  johnnycat run --mount config.json -- ./app",
+		EN: "  johnnycat run -- npm start\n  johnnycat run -e prd -- ./migrate up\n  johnnycat run --command 'echo $API_URL | wc -c'\n  johnnycat run --mount config.json -- ./app",
+	},
+	FlagMount: Msg{
+		PT: "entrega os secrets por um arquivo temporário neste caminho, em vez de variáveis de ambiente",
+		EN: "hand the secrets over through a temporary file at this path, instead of environment variables",
+	},
+	FlagMountFormat: Msg{
+		PT: "formato do arquivo de --mount: %s (padrão: pela extensão, ou env)",
+		EN: "format of the --mount file: %s (default: from the extension, or env)",
+	},
+	MountExists: Msg{
+		PT: "%s já existe; --mount não sobrescreve arquivos. Escolha outro caminho ou remova o arquivo",
+		EN: "%s already exists; --mount does not overwrite files. Choose another path or remove the file",
+	},
+	MountUnsupported: Msg{
+		PT: "--mount não funciona no Windows; use `johnnycat secrets download -o ARQUIVO` e apague o arquivo depois",
+		EN: "--mount does not work on Windows; use `johnnycat secrets download -o FILE` and delete the file afterwards",
+	},
+	MountFormatAlone: Msg{
+		PT: "--mount-format só vale junto com --mount",
+		EN: "--mount-format only applies together with --mount",
 	},
 	RunNeedCommand: Msg{
 		PT: "informe um comando depois de `--` ou use --command, mas não os dois",
