@@ -7,7 +7,9 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/user"
 	"path/filepath"
+	"runtime"
 
 	"github.com/zalando/go-keyring"
 )
@@ -32,7 +34,23 @@ func path() (string, error) {
 		return filepath.Join(d, "config.json"), nil
 	}
 	d, err := os.UserConfigDir()
+	if err != nil && os.Getenv("HOME") == "" {
+		d, err = accountConfigDir(err)
+	}
 	return filepath.Join(d, "johnnycat", "config.json"), err
+}
+
+// accountConfigDir finds the same folder without HOME, which systemd does not
+// set for a system service without User=, nor launchd for a daemon.
+func accountConfigDir(cause error) (string, error) {
+	u, err := user.Current()
+	if err != nil || u.HomeDir == "" {
+		return "", cause
+	}
+	if runtime.GOOS == "darwin" {
+		return filepath.Join(u.HomeDir, "Library", "Application Support"), nil
+	}
+	return filepath.Join(u.HomeDir, ".config"), nil
 }
 
 // Dir is the folder where the CLI keeps its own files.

@@ -159,6 +159,29 @@ johnnycat run -- docker compose up -d
 johnnycat secrets download --format docker -o /run/app.env   # when a file is needed
 ```
 
+As a systemd service, the token comes from a file that only root reads (mode 600, a single `JOHNNYCAT_TOKEN=` line), which the person creates:
+
+```ini
+# /etc/systemd/system/app.service
+[Unit]
+Description=app
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+WorkingDirectory=/srv/app
+EnvironmentFile=/etc/johnnycat/app.env
+ExecStart=/usr/local/bin/johnnycat run -- docker compose up
+SuccessExitStatus=130
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`SuccessExitStatus=130` is for `docker compose up`, which exits with 130 when stopped. If the log says "neither $XDG_CONFIG_HOME nor $HOME are defined", the CLI is 0.5.0 or older: add `Environment=HOME=/root` or update it.
+
 On a server where the person wants the token to stay, it can be stored for the application's folder instead of living in a shell profile:
 
 ```sh

@@ -51,16 +51,30 @@ The [CLI reference](https://johnnycat.net/en/docs/cli/) covers programs that onl
 - [Agents](https://johnnycat.net/en/docs/agents/): the [skill](skills/johnnycat/SKILL.md) that keeps the values out of the conversation, and how to install it.
 - [Security](https://johnnycat.net/en/docs/security/): how secrets are stored. It is not zero-knowledge.
 
-With systemd, the service token can come from a file that only root reads:
+With systemd, the service token can come from a file that only root reads. `/etc/johnnycat/app.env` holds a single line, `JOHNNYCAT_TOKEN=jcs_...`, with owner root and mode 600:
 
 ```ini
+# /etc/systemd/system/app.service
+[Unit]
+Description=app
+Wants=network-online.target
+After=network-online.target docker.service
+
 [Service]
 WorkingDirectory=/srv/app
 EnvironmentFile=/etc/johnnycat/app.env
 ExecStart=/usr/local/bin/johnnycat run -- docker compose up
+SuccessExitStatus=130
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
 ```
 
-`/etc/johnnycat/app.env` holds a single line, `JOHNNYCAT_TOKEN=jcs_...`, with owner root and mode 600.
+`systemctl enable --now app` starts it, now and at boot. systemd reads the token file as root, so it can stay at mode 600 even when the service has a `User=`. The program does receive `JOHNNYCAT_TOKEN` in its environment, along with the secrets: use a read-only token. `SuccessExitStatus=130` is for `docker compose up`, which exits with 130 when it is stopped. If johnnycat cannot be reached when the service starts, `run` uses the encrypted copy of the last read.
+
+Version 0.5.0 and earlier fail in a service without `User=` ("neither $XDG_CONFIG_HOME nor $HOME are defined"); there, add `Environment=HOME=/root`.
 
 ## Configuration
 

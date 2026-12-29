@@ -52,8 +52,13 @@ func (a *app) runValues(ctx context.Context, f fallbackFlags) (map[string]string
 	// What was asked for, as it can be known without the network.
 	scope := c.Host + "\x00" + first(a.project, os.Getenv("JOHNNYCAT_PROJECT"), file.Project) + "\x00" + first(a.env, os.Getenv("JOHNNYCAT_ENV"), file.Environment)
 	config, err := creds.Dir()
-	if err != nil {
+	if err != nil && f.only {
 		return nil, err
+	}
+	if err != nil && enabled {
+		// Nowhere to keep a copy: the program still has to start.
+		enabled = false
+		fmt.Fprintln(a.err, tr.FallbackNotSaved.Sprintf(err))
 	}
 	dir := filepath.Join(config, "fallback")
 
