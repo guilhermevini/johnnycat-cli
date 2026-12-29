@@ -387,8 +387,8 @@ the environment variables. A file that already exists at that path is never over
 		EN: "  johnnycat run -- npm start\n  johnnycat run -e prd -- ./migrate up\n  johnnycat run --command 'echo $API_URL | wc -c'\n  johnnycat run --mount config.json -- ./app",
 	},
 	FlagFallback: Msg{
-		PT: "guarda uma cópia cifrada dos secrets e a usa se o servidor estiver inacessível (já é o padrão com service token)",
-		EN: "keep an encrypted copy of the secrets and use it if the server cannot be reached (already the default with a service token)",
+		PT: "já é o padrão; aceito por compatibilidade",
+		EN: "already the default; accepted for compatibility",
 	},
 	FlagNoFallback: Msg{
 		PT: "não guarda nem usa a cópia cifrada",

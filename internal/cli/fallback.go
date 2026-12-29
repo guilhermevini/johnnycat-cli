@@ -16,15 +16,17 @@ import (
 )
 
 // fallbackFlags decide whether `run` keeps and uses an encrypted copy of the
-// last secrets read. By default it does with a service token, which is the
-// server that has to come back up by itself, and does not with a person's login.
+// last secrets read. It does by default, for a server that has to come back up
+// by itself and for a person working with a poor connection alike.
 type fallbackFlags struct {
 	on, off, only bool
 	maxAge        time.Duration
 }
 
 func (f *fallbackFlags) add(cmd *cobra.Command) {
+	// --fallback was needed with a person's login in 0.4.0; it is now the default and still accepted.
 	cmd.Flags().BoolVar(&f.on, "fallback", false, tr.FlagFallback.String())
+	cmd.Flags().MarkHidden("fallback")
 	cmd.Flags().BoolVar(&f.off, "no-fallback", false, tr.FlagNoFallback.String())
 	cmd.Flags().BoolVar(&f.only, "fallback-only", false, tr.FlagFallbackOnly.String())
 	cmd.Flags().DurationVar(&f.maxAge, "fallback-max-age", 7*24*time.Hour, tr.FlagFallbackMaxAge.String())
@@ -40,7 +42,7 @@ func (a *app) runValues(ctx context.Context, f fallbackFlags) (map[string]string
 	if err != nil {
 		return nil, err
 	}
-	enabled := !f.off && (f.on || f.only || a.source != "login")
+	enabled := !f.off
 	file, err := readProject()
 	if err != nil {
 		return nil, err

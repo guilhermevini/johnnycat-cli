@@ -125,25 +125,26 @@ func TestRunFallbackWithLogin(t *testing.T) {
 	read := func(args ...string) (string, string, error) {
 		return both(t, false, "", append(append([]string{"run"}, args...), "--mount", "s.env", "--", "cat", "s.env")...)
 	}
-	// A person's login keeps no copy unless asked to.
-	if out, _, err := read(); err != nil || !strings.Contains(out, "A=") || count() != 0 {
+	// --no-fallback keeps nothing, so there is nothing to use later.
+	if out, _, err := read("--no-fallback"); err != nil || !strings.Contains(out, "A=") || count() != 0 {
 		t.Fatal(out, err, count())
 	}
 	f.status = 503
 	if _, _, err := read(); err == nil {
 		t.Fatal("used a copy that should not exist")
 	}
+	// A person's login keeps a copy like a service token does.
 	f.status = 0
-	if _, _, err := read("--fallback"); err != nil || count() != 1 {
+	if _, _, err := read(); err != nil || count() != 1 {
 		t.Fatal(err, count())
 	}
 	f.status = 503
-	if out, errs, err := read("--fallback"); err != nil || !strings.Contains(out, "A=") || !strings.Contains(errs, "usando a cópia") {
+	if out, errs, err := read(); err != nil || !strings.Contains(out, "A=") || !strings.Contains(errs, "usando a cópia") {
 		t.Fatal(out, errs, err)
 	}
-	// Without the flag the copy is there but is not used.
-	if _, _, err := read(); err == nil {
-		t.Fatal("used the copy without being asked")
+	// The flag from 0.4.0 is still accepted, and contradicting it is still refused.
+	if _, _, err := read("--fallback"); err != nil {
+		t.Fatal(err)
 	}
 	if _, _, err := read("--fallback", "--no-fallback"); err == nil {
 		t.Fatal("contradictory flags accepted")

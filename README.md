@@ -210,7 +210,7 @@ From then on, commands run in that folder (and in the ones inside it) work witho
 
 ### When the server cannot be reached
 
-A VPS that restarts while johnnycat is unreachable should still bring the application up. With a service token, `johnnycat run` keeps an encrypted copy of the last secrets it read and uses it when the server cannot be reached or fails on its side (network error or a 5xx answer), warning on standard error with the date of the copy:
+A VPS that restarts while johnnycat is unreachable should still bring the application up, and so should your own machine on a poor connection. `johnnycat run` keeps an encrypted copy of the last secrets it read and uses it when the server cannot be reached or fails on its side (network error or a 5xx answer), warning on standard error with the date of the copy:
 
 ```console
 $ johnnycat run -- ./app
@@ -218,10 +218,10 @@ The server did not answer: could not reach https://app.johnnycat.net: ...
 Warning: using the copy of the secrets saved on 2026-12-29 10:02. This read does not show in the audit log.
 ```
 
-- The copy is encrypted with a key derived from the token, in a file that only your user can read, one per token, project and environment. It does put the secrets on the machine's disk, encrypted. If the token is stored on the same disk, whoever reads both can open the copy.
+- The copy is encrypted with a key derived from the token, in a file that only your user can read, one per token, project and environment. It does put the secrets on the machine's disk, encrypted, for every environment you run, production included. If the token is stored on the same disk, whoever reads both can open the copy.
 - A refusal is never worked around. When the server answers 401, 403 or 404 (token revoked, no permission, environment gone), the command fails and the copy is deleted: revoking a token takes the access away from that machine the next time it reaches the server.
 - A copy older than 7 days is not used and is deleted; `--fallback-max-age 72h` changes the limit.
-- `--no-fallback` turns it off. `--fallback-only` does not talk to the server at all. With a person's login nothing is kept unless you pass `--fallback`.
+- `--no-fallback` turns it off, for a machine that should never hold a copy. `--fallback-only` does not talk to the server at all.
 - A read from the copy cannot be reported to the server, so it is not in the audit log.
 
 With systemd, the token can also come from a file that only root reads:
