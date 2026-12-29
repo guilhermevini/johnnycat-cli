@@ -27,7 +27,7 @@ func writeProject(p api.Project, env string) error {
 	if err != nil {
 		return err
 	}
-	head := fmt.Sprintf("# johnnycat: projeto %s\n", p.Slug)
+	head := tr.ProjectFileHeader.Sprintf(p.Slug)
 	return os.WriteFile(projectFile, append([]byte(head), b...), 0o644)
 }
 
@@ -69,11 +69,11 @@ func findProject(ps []api.Project, ref string) (api.Project, error) {
 	}
 	switch len(found) {
 	case 0:
-		return api.Project{}, fmt.Errorf("projeto %q não encontrado", ref)
+		return api.Project{}, tr.ProjectNotFound.Errorf(ref)
 	case 1:
 		return found[0], nil
 	}
-	return api.Project{}, fmt.Errorf("mais de um workspace tem o projeto %q; use o id que aparece em `johnnycat projects`", ref)
+	return api.Project{}, tr.ProjectAmbiguous.Errorf(ref)
 }
 
 // target decide em qual ambiente trabalhar: flags, variáveis, .johnnycat.yaml.
@@ -88,7 +88,7 @@ func (a *app) target(ctx context.Context, c *api.Client) (api.Env, error) {
 		}
 		if me.Type == "service" {
 			if (project != "" && project != me.Project && project != me.ProjectID) || (env != "" && env != me.Environment) {
-				return api.Env{}, fmt.Errorf("o token em JOHNNYCAT_TOKEN só vale para %s/%s", me.Project, me.Environment)
+				return api.Env{}, tr.TokenScope.Errorf(me.Project, me.Environment)
 			}
 			return api.Env{ProjectID: me.ProjectID, Name: me.Environment, Project: me.Project}, nil
 		}
@@ -100,12 +100,12 @@ func (a *app) target(ctx context.Context, c *api.Client) (api.Env, error) {
 	env = first(env, file.Environment)
 	if project == "" {
 		if file.Project == "" || env == "" {
-			return api.Env{}, errors.New("nenhum projeto definido; rode `johnnycat setup` ou informe --project e --env")
+			return api.Env{}, tr.NoProject.Errorf()
 		}
 		return api.Env{ProjectID: file.Project, Name: env}, nil
 	}
 	if env == "" {
-		return api.Env{}, errors.New("informe o ambiente com --env")
+		return api.Env{}, tr.NeedEnv.Errorf()
 	}
 	ps, err := c.Projects(ctx)
 	if err != nil {

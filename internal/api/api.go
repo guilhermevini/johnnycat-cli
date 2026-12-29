@@ -5,13 +5,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/guilhermevini/johnnycat-cli/internal/i18n"
 )
 
 type Client struct {
@@ -35,10 +36,10 @@ func New(host, token, version string) (*Client, error) {
 	host = strings.TrimRight(host, "/")
 	u, err := url.Parse(host)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
-		return nil, fmt.Errorf("endereço inválido: %q", host)
+		return nil, i18n.T.InvalidHost.Errorf(host)
 	}
 	if u.Scheme == "http" && u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback() {
-		return nil, fmt.Errorf("%s não usa HTTPS; HTTP só é aceito em localhost", host)
+		return nil, i18n.T.NotHTTPS.Errorf(host)
 	}
 	return &Client{Host: host, Token: token, UserAgent: "johnnycat-cli/" + version, http: &http.Client{
 		Timeout: 30 * time.Second,
@@ -61,6 +62,8 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		return err
 	}
 	req.Header.Set("User-Agent", c.UserAgent)
+	// A API escreve as mensagens de erro neste idioma.
+	req.Header.Set("Accept-Language", i18n.Current().Tag())
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -69,7 +72,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
-		return fmt.Errorf("não foi possível falar com %s: %w", c.Host, err)
+		return i18n.T.Unreachable.Errorf(c.Host, err)
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(res.Body)
@@ -79,7 +82,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	if res.StatusCode >= 300 {
 		var e struct{ Error *Error }
 		if json.Unmarshal(raw, &e) != nil || e.Error == nil {
-			return fmt.Errorf("%s respondeu com status %d", c.Host, res.StatusCode)
+			return i18n.T.BadStatus.Errorf(c.Host, res.StatusCode)
 		}
 		e.Error.Status = res.StatusCode
 		return e.Error
@@ -88,7 +91,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		return nil
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("resposta inesperada de %s: %w", c.Host, err)
+		return i18n.T.BadResponse.Errorf(c.Host, err)
 	}
 	return nil
 }

@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/guilhermevini/johnnycat-cli/internal/i18n"
 )
 
 var nameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -28,7 +30,7 @@ func Parse(src string) (map[string]string, error) {
 		}
 		name, _, ok := strings.Cut(cur, "=")
 		if !ok {
-			return nil, fmt.Errorf("linha %d: falta o sinal de igual", start)
+			return nil, i18n.T.EnvMissingEquals.Errorf(start)
 		}
 		valueAt := len(name) + 1
 		name = strings.TrimSpace(name)
@@ -36,7 +38,7 @@ func Parse(src string) (map[string]string, error) {
 			name = strings.TrimSpace(after)
 		}
 		if !nameRe.MatchString(name) {
-			return nil, fmt.Errorf("linha %d: nome de variável inválido", start)
+			return nil, i18n.T.EnvBadName.Errorf(start)
 		}
 		v := strings.TrimLeft(src[valueAt:], " \t")
 		if v == "" || (v[0] != '"' && v[0] != '\'') {
@@ -54,12 +56,12 @@ func Parse(src string) (map[string]string, error) {
 		}
 		value, n, ok := quoted(v)
 		if !ok {
-			return nil, fmt.Errorf("linha %d: aspas não fechadas", start)
+			return nil, i18n.T.EnvUnclosedQuote.Errorf(start)
 		}
 		line += strings.Count(v[:n], "\n")
 		tail, rest, _ := strings.Cut(v[n:], "\n")
 		if t := strings.TrimSpace(tail); t != "" && t[0] != '#' {
-			return nil, fmt.Errorf("linha %d: texto depois das aspas", line)
+			return nil, i18n.T.EnvTextAfterQuote.Errorf(line)
 		}
 		out[name] = value
 		src = rest

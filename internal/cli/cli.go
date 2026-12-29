@@ -23,6 +23,7 @@ import (
 
 	"github.com/guilhermevini/johnnycat-cli/internal/api"
 	"github.com/guilhermevini/johnnycat-cli/internal/creds"
+	"github.com/guilhermevini/johnnycat-cli/internal/i18n"
 )
 
 // Preenchidos no build com -ldflags -X.
@@ -33,7 +34,10 @@ var (
 
 type exitCode int
 
-func (e exitCode) Error() string { return "código de saída " + strconv.Itoa(int(e)) }
+// tr tem os textos nos dois idiomas; o idioma em uso é escolhido em newRoot.
+var tr = &i18n.T
+
+func (e exitCode) Error() string { return tr.ExitCode.Sprintf(int(e)) }
 
 type app struct {
 	host, project, env string
@@ -52,7 +56,7 @@ func (a *app) interactive() bool {
 }
 
 func (a *app) jsonFlag(cmd *cobra.Command) *cobra.Command {
-	cmd.Flags().BoolVar(&a.json, "json", false, "escreve o resultado em JSON")
+	cmd.Flags().BoolVar(&a.json, "json", false, tr.FlagJSON.String())
 	return cmd
 }
 
@@ -74,28 +78,31 @@ func Main() int {
 	if errors.As(err, &code) {
 		return int(code)
 	}
-	fmt.Fprintln(os.Stderr, "erro:", err)
+	fmt.Fprintln(os.Stderr, tr.ErrorLine.Sprintf(err))
 	var ae *api.Error
 	if errors.As(err, &ae) && ae.Status == 401 && os.Getenv("JOHNNYCAT_TOKEN") == "" {
-		fmt.Fprintln(os.Stderr, "Rode `johnnycat login`.")
+		fmt.Fprintln(os.Stderr, tr.HintLogin)
 	}
 	if ae != nil && ae.Code == "not_found" {
-		fmt.Fprintln(os.Stderr, "Confira o projeto, o ambiente e o nome. `johnnycat projects` lista o que você acessa.")
+		fmt.Fprintln(os.Stderr, tr.HintNotFound)
 	}
 	return 1
 }
 
+// newRoot escolhe o idioma antes de montar os comandos: as descrições já
+// nascem traduzidas.
 func newRoot(a *app) *cobra.Command {
+	i18n.Set(i18n.Detect())
 	root := &cobra.Command{
-		Use: "johnnycat", Short: "Secrets do seu time, direto no processo que precisa deles",
+		Use: "johnnycat", Short: tr.RootShort.String(),
 		Version: Version, SilenceUsage: true, SilenceErrors: true,
 	}
 	root.SetOut(a.out)
 	root.SetErr(a.err)
 	f := root.PersistentFlags()
-	f.StringVar(&a.host, "host", "", "endereço da API (ou JOHNNYCAT_HOST)")
-	f.StringVarP(&a.project, "project", "p", "", "projeto, por nome ou id (ou JOHNNYCAT_PROJECT)")
-	f.StringVarP(&a.env, "env", "e", "", "ambiente (ou JOHNNYCAT_ENV)")
+	f.StringVar(&a.host, "host", "", tr.FlagHost.String())
+	f.StringVarP(&a.project, "project", "p", "", tr.FlagProject.String())
+	f.StringVarP(&a.env, "env", "e", "", tr.FlagEnv.String())
 	root.AddCommand(a.loginCmd(), a.logoutCmd(), a.whoamiCmd(), a.projectsCmd(), a.setupCmd(), a.runCmd(), a.secretsCmd())
 	return root
 }
@@ -117,14 +124,14 @@ func (a *app) client() (*api.Client, error) {
 	host := a.hostname()
 	token := first(os.Getenv("JOHNNYCAT_TOKEN"), creds.Token(host))
 	if token == "" {
-		return nil, fmt.Errorf("você não entrou em %s; rode `johnnycat login` ou defina JOHNNYCAT_TOKEN", host)
+		return nil, tr.NotSignedIn.Errorf(host)
 	}
 	return api.New(host, token, Version)
 }
 
 func (a *app) loginCmd() *cobra.Command {
 	return &cobra.Command{
-		Use: "login", Short: "Entra pelo navegador", Args: cobra.NoArgs,
+		Use: "login", Short: tr.LoginShort.String(), Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, host := cmd.Context(), a.hostname()
 			c, err := api.New(host, "", Version)
@@ -136,7 +143,7 @@ func (a *app) loginCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(a.err, "Confira se o navegador mostra o código %s e aprove:\n%s\n\n", d.UserCode, d.VerificationURI)
+			fmt.Fprint(a.err, tr.LoginApprove.Sprintf(d.UserCode, d.VerificationURI))
 			if strings.HasPrefix(d.VerificationURI, "https://") || strings.HasPrefix(d.VerificationURI, "http://") {
 				openBrowser(d.VerificationURI)
 			}
@@ -146,7 +153,7 @@ func (a *app) loginCmd() *cobra.Command {
 			for {
 				select {
 				case <-ctx.Done():
-					return errors.New("login cancelado")
+					return tr.LoginCancelled.Errorf()
 				case <-tick.C:
 				}
 				token, err := c.PollDevice(ctx, d.DeviceCode)
@@ -167,14 +174,14 @@ func (a *app) loginCmd() *cobra.Command {
 					return err
 				}
 				if !inKeyring {
-					fmt.Fprintln(a.err, "Aviso: sem cofre do sistema disponível; o token ficou em um arquivo que só o seu usuário lê.")
+					fmt.Fprintln(a.err, tr.LoginNoKeyring)
 				}
 				c.Token = token
 				me, err := c.Me(ctx)
 				if err != nil {
 					return err
 				}
-				fmt.Fprintf(a.err, "Pronto, você entrou como %s.\n", me.Email)
+				fmt.Fprint(a.err, tr.LoginDone.Sprintf(me.Email))
 				return nil
 			}
 		},
@@ -198,12 +205,12 @@ func openBrowser(url string) {
 
 func (a *app) logoutCmd() *cobra.Command {
 	return &cobra.Command{
-		Use: "logout", Short: "Revoga o token e o apaga desta máquina", Args: cobra.NoArgs,
+		Use: "logout", Short: tr.LogoutShort.String(), Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			host := a.hostname()
 			token := creds.Token(host)
 			if token == "" {
-				fmt.Fprintln(a.err, "Você já não estava conectado.")
+				fmt.Fprintln(a.err, tr.LogoutNotSignedIn)
 				return nil
 			}
 			c, err := api.New(host, token, Version)
@@ -216,9 +223,9 @@ func (a *app) logoutCmd() *cobra.Command {
 			}
 			var ae *api.Error
 			if remote != nil && !(errors.As(remote, &ae) && ae.Status == 401) {
-				return fmt.Errorf("token apagado desta máquina, mas não revogado no servidor: %w", remote)
+				return tr.LogoutNotRevoked.Errorf(remote)
 			}
-			fmt.Fprintln(a.err, "Você saiu.")
+			fmt.Fprintln(a.err, tr.LogoutDone)
 			return nil
 		},
 	}
@@ -226,7 +233,7 @@ func (a *app) logoutCmd() *cobra.Command {
 
 func (a *app) whoamiCmd() *cobra.Command {
 	return a.jsonFlag(&cobra.Command{
-		Use: "whoami", Short: "Mostra a conta ou o token em uso", Args: cobra.NoArgs,
+		Use: "whoami", Short: tr.WhoamiShort.String(), Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := a.client()
 			if err != nil {
@@ -243,7 +250,7 @@ func (a *app) whoamiCmd() *cobra.Command {
 				}{me, c.Host})
 			}
 			if me.Type == "service" {
-				fmt.Fprintf(a.out, "service token %q em %s/%s (%s)\n", me.Name, me.Project, me.Environment, c.Host)
+				fmt.Fprint(a.out, tr.WhoamiService.Sprintf(me.Name, me.Project, me.Environment, c.Host))
 			} else {
 				fmt.Fprintf(a.out, "%s <%s> (%s)\n", me.Name, me.Email, c.Host)
 			}
@@ -254,7 +261,7 @@ func (a *app) whoamiCmd() *cobra.Command {
 
 func (a *app) projectsCmd() *cobra.Command {
 	return a.jsonFlag(&cobra.Command{
-		Use: "projects", Short: "Lista os projetos e seus ambientes", Args: cobra.NoArgs,
+		Use: "projects", Short: tr.ProjectsShort.String(), Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := a.client()
 			if err != nil {
@@ -267,7 +274,7 @@ func (a *app) projectsCmd() *cobra.Command {
 			if a.json {
 				return a.printJSON(map[string]any{"projects": append([]api.Project{}, ps...)})
 			}
-			rows := [][]string{{"PROJETO", "WORKSPACE", "AMBIENTES", "ID"}}
+			rows := [][]string{{tr.ColProject.String(), tr.ColWorkspace.String(), tr.ColEnvironments.String(), "ID"}}
 			for _, p := range ps {
 				rows = append(rows, []string{p.Slug, p.WorkspaceName, strings.Join(p.Environments, ", "), p.ID})
 			}
@@ -278,8 +285,8 @@ func (a *app) projectsCmd() *cobra.Command {
 
 func (a *app) setupCmd() *cobra.Command {
 	return &cobra.Command{
-		Use: "setup", Short: "Liga esta pasta a um projeto e ambiente",
-		Long: "Grava " + projectFile + " na pasta atual. O arquivo não tem secrets e pode ir para o Git.",
+		Use: "setup", Short: tr.SetupShort.String(),
+		Long: tr.SetupLong.Sprintf(projectFile),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := a.client()
@@ -291,7 +298,7 @@ func (a *app) setupCmd() *cobra.Command {
 				return err
 			}
 			if len(ps) == 0 {
-				return errors.New("nenhum projeto ainda; crie um no painel: " + c.Host)
+				return tr.SetupNoProjects.Errorf(c.Host)
 			}
 			var p api.Project
 			if a.project != "" {
@@ -303,7 +310,7 @@ func (a *app) setupCmd() *cobra.Command {
 				for i, p := range ps {
 					labels[i] = p.Slug + " (" + p.WorkspaceName + ")"
 				}
-				i, err := a.choose("Projeto", labels)
+				i, err := a.choose(tr.PromptProject.String(), labels)
 				if err != nil {
 					return err
 				}
@@ -311,18 +318,18 @@ func (a *app) setupCmd() *cobra.Command {
 			}
 			env := a.env
 			if env == "" {
-				i, err := a.choose("Ambiente", p.Environments)
+				i, err := a.choose(tr.PromptEnvironment.String(), p.Environments)
 				if err != nil {
 					return err
 				}
 				env = p.Environments[i]
 			} else if !slices.Contains(p.Environments, env) {
-				return fmt.Errorf("%s não tem o ambiente %q (existem: %s)", p.Slug, env, strings.Join(p.Environments, ", "))
+				return tr.SetupNoEnvironment.Errorf(p.Slug, env, strings.Join(p.Environments, ", "))
 			}
 			if err := writeProject(p, env); err != nil {
 				return err
 			}
-			fmt.Fprintf(a.err, "%s criado: %s/%s\n", projectFile, p.Slug, env)
+			fmt.Fprint(a.err, tr.SetupDone.Sprintf(projectFile, p.Slug, env))
 			return nil
 		},
 	}
@@ -331,13 +338,13 @@ func (a *app) setupCmd() *cobra.Command {
 // choose mostra uma lista numerada; com um só item, responde sozinha.
 func (a *app) choose(label string, items []string) (int, error) {
 	if len(items) == 0 {
-		return 0, fmt.Errorf("%s: nada para escolher", label)
+		return 0, tr.ChooseEmpty.Errorf(label)
 	}
 	if len(items) == 1 {
 		return 0, nil
 	}
 	if !a.interactive() {
-		return 0, errors.New("sem terminal interativo: informe --project e --env")
+		return 0, tr.ChooseNoTerminal.Errorf()
 	}
 	for i, it := range items {
 		fmt.Fprintf(a.err, "%3d  %s\n", i+1, it)
@@ -346,7 +353,7 @@ func (a *app) choose(label string, items []string) (int, error) {
 		fmt.Fprintf(a.err, "%s [1-%d]: ", label, len(items))
 		line, err := a.in.ReadString('\n')
 		if err != nil {
-			return 0, errors.New("cancelado")
+			return 0, tr.Cancelled.Errorf()
 		}
 		if n, err := strconv.Atoi(strings.TrimSpace(line)); err == nil && n >= 1 && n <= len(items) {
 			return n - 1, nil
@@ -358,11 +365,11 @@ func (a *app) runCmd() *cobra.Command {
 	var command string
 	var preserve bool
 	cmd := &cobra.Command{
-		Use: "run [flags] -- comando [args...]", Short: "Roda um comando com os secrets no ambiente",
-		Example: "  johnnycat run -- npm start\n  johnnycat run -e prd -- ./migrate up\n  johnnycat run --command 'echo $API_URL | wc -c'",
+		Use: tr.RunUse.String(), Short: tr.RunShort.String(),
+		Example: tr.RunExample.String(),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if (command == "") == (len(args) == 0) {
-				return errors.New("informe um comando depois de `--` ou use --command, mas não os dois")
+				return tr.RunNeedCommand.Errorf()
 			}
 			vars, err := a.values(cmd.Context())
 			if err != nil {
@@ -374,8 +381,8 @@ func (a *app) runCmd() *cobra.Command {
 			return execute(args, mergeEnv(os.Environ(), vars, preserve))
 		},
 	}
-	cmd.Flags().StringVar(&command, "command", "", "linha de comando para o shell, com pipes e variáveis")
-	cmd.Flags().BoolVar(&preserve, "preserve-env", false, "mantém o valor já definido no ambiente quando houver conflito")
+	cmd.Flags().StringVar(&command, "command", "", tr.FlagCommand.String())
+	cmd.Flags().BoolVar(&preserve, "preserve-env", false, tr.FlagPreserveEnv.String())
 	cmd.Flags().SetInterspersed(false)
 	return cmd
 }

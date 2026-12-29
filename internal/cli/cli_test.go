@@ -16,18 +16,23 @@ import (
 	"github.com/zalando/go-keyring"
 
 	"github.com/guilhermevini/johnnycat-cli/internal/creds"
+	"github.com/guilhermevini/johnnycat-cli/internal/i18n"
 )
 
 type fake struct {
 	*httptest.Server
 	secrets  map[string]string
 	calls    []string
+	langs    []string // Accept-Language de cada chamada
 	readOnly bool
 }
 
 func newFake(t *testing.T) *fake {
 	keyring.MockInit()
 	t.Setenv("JOHNNYCAT_CONFIG_DIR", t.TempDir())
+	// As expectativas destes testes estão em português.
+	t.Setenv("JOHNNYCAT_LANG", "pt")
+	t.Cleanup(func() { i18n.Set(i18n.EN) })
 	for _, k := range []string{"JOHNNYCAT_TOKEN", "JOHNNYCAT_HOST", "JOHNNYCAT_PROJECT", "JOHNNYCAT_ENV"} {
 		t.Setenv(k, "")
 	}
@@ -35,6 +40,7 @@ func newFake(t *testing.T) *fake {
 	f := &fake{secrets: map[string]string{"A": "1", "MULTI": "x\ny"}}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.calls = append(f.calls, r.Method+" "+r.URL.Path)
+		f.langs = append(f.langs, r.Header.Get("Accept-Language"))
 		put := func(v any) { json.NewEncoder(w).Encode(v) }
 		auth := r.Header.Get("Authorization")
 		if auth != "Bearer cli" && auth != "Bearer svc" {

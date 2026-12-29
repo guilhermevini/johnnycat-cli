@@ -90,6 +90,7 @@ A ordem é flag, variável de ambiente, arquivo.
 | `-p, --project` | `JOHNNYCAT_PROJECT` | nome ou id |
 | `-e, --env` | `JOHNNYCAT_ENV` | ambiente |
 | | `JOHNNYCAT_TOKEN` | token, no lugar do login |
+| | `JOHNNYCAT_LANG` | idioma dos textos: `pt` ou `en` |
 
 O token do login fica no cofre do sistema (Keychain, Credential Manager ou Secret Service). Sem cofre, vai para um arquivo que só o seu usuário lê, e o CLI avisa. HTTP sem TLS só é aceito em localhost.
 
@@ -98,6 +99,17 @@ Os binários publicados apontam para `https://app.johnnycat.net`. Compilado do c
 ```sh
 go build -ldflags "-X github.com/guilhermevini/johnnycat-cli/internal/cli.DefaultHost=https://seu-servidor -X github.com/guilhermevini/johnnycat-cli/internal/cli.Version=0.1.0" -o johnnycat .
 ```
+
+## Idioma
+
+O CLI fala português e inglês. Ele segue o idioma do sistema (`LC_ALL`, `LC_MESSAGES` ou `LANG`, nessa ordem; no Windows, o idioma da interface) e usa inglês quando o sistema está em qualquer outro idioma. `JOHNNYCAT_LANG` escolhe na mão e aceita `pt`, `pt-BR`, `en`, `en-US` e parecidos:
+
+```sh
+JOHNNYCAT_LANG=pt johnnycat secrets
+export JOHNNYCAT_LANG=en
+```
+
+O idioma muda só os textos: ajuda, perguntas, mensagens, títulos e datas das tabelas. Comandos, flags, chaves do `--json` e formatos de exportação são os mesmos nos dois. Em inglês a confirmação se responde com `y`; em português, com `s` ou `y`. As mensagens de erro que vêm da API chegam no mesmo idioma.
 
 ## Licença
 
