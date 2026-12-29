@@ -137,6 +137,21 @@ In a pipeline and on a server there is no login. The person creates a service to
     JOHNNYCAT_TOKEN: ${{ secrets.JOHNNYCAT_TOKEN }}
 ```
 
+In GitHub Actions there is a way with no stored secret. An admin creates a rule for the repository in the dashboard (project, Service tokens, "GitHub Actions without a stored token") and gives you its identifier, which is not a secret. The job needs `id-token: write`:
+
+```yaml
+permissions:
+  id-token: write
+  contents: read
+steps:
+  - run: curl -Ls https://cli.johnnycat.net/install.sh | sh
+  - run: johnnycat run -- npm run build
+    env:
+      JOHNNYCAT_IDENTITY: <identifier of the rule>
+```
+
+`johnnycat whoami --json` then shows `"token_source": "oidc"`. An `oidc_denied` error says what does not match (repository, branch or GitHub environment); fix the workflow or ask the person to adjust the rule. You cannot create the rule yourself.
+
 On a server with containers:
 
 ```sh

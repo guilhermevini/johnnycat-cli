@@ -144,6 +144,14 @@ func (c *Client) StartDevice(ctx context.Context, hostname string) (d Device, er
 	return
 }
 
+// OIDCLogin trades the token GitHub Actions issued for this run for a short
+// access to the environment of the trust rule.
+func (c *Client) OIDCLogin(ctx context.Context, identity, token string) (string, error) {
+	var out struct{ Token string }
+	err := c.do(ctx, "POST", "/auth/oidc", map[string]string{"identity": identity, "token": token}, &out)
+	return out.Token, err
+}
+
 func (c *Client) PollDevice(ctx context.Context, deviceCode string) (string, error) {
 	var out struct{ Token string }
 	err := c.do(ctx, "POST", "/auth/device/token", map[string]string{"device_code": deviceCode}, &out)

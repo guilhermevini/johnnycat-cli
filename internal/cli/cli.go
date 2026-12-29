@@ -47,7 +47,7 @@ type app struct {
 	out, err           io.Writer
 	json               bool
 	tty                func() bool // nil: asks the system
-	source             string      // where the token in use came from: env, folder or login
+	source             string      // where the token in use came from: env, oidc, folder or login
 }
 
 // here is the current folder with links resolved, so that the same folder is
@@ -101,7 +101,7 @@ func Main() int {
 		switch a.source {
 		case "folder":
 			fmt.Fprintln(os.Stderr, tr.HintFolderToken)
-		case "env":
+		case "env", "oidc":
 		default:
 			fmt.Fprintln(os.Stderr, tr.HintLogin)
 		}
@@ -144,12 +144,19 @@ func (a *app) hostname() string {
 	return strings.TrimRight(first(a.host, os.Getenv("JOHNNYCAT_HOST"), folderHost, creds.Host(), DefaultHost), "/")
 }
 
-// client chooses the token: the variable, then the service token stored for
-// this folder, then the login. A stored token is only ever sent to the address
-// it was stored for.
+// client chooses the token: the variable, then the trust rule of a GitHub
+// Actions run, then the service token stored for this folder, then the login.
+// A stored token is only ever sent to the address it was stored for.
 func (a *app) client() (*api.Client, error) {
 	host := a.hostname()
 	token, source := os.Getenv("JOHNNYCAT_TOKEN"), "env"
+	if identity := os.Getenv("JOHNNYCAT_IDENTITY"); token == "" && identity != "" {
+		t, err := oidcToken(host, identity)
+		if err != nil {
+			return nil, err
+		}
+		token, source = t, "oidc"
+	}
 	if token == "" {
 		if _, folderHost, t := creds.Folder(here()); t != "" && strings.TrimRight(folderHost, "/") == host {
 			token, source = t, "folder"
@@ -301,6 +308,8 @@ func (a *app) whoamiCmd() *cobra.Command {
 				switch a.source {
 				case "env":
 					fmt.Fprintln(a.err, tr.WhoamiFromEnv)
+				case "oidc":
+					fmt.Fprintln(a.err, tr.WhoamiFromOIDC)
 				case "folder":
 					dir, _, _ := creds.Folder(here())
 					fmt.Fprintln(a.err, tr.WhoamiFromFolder.Sprintf(dir))

@@ -9,6 +9,7 @@ package i18n
 var T = struct {
 	// General
 	ErrorLine, ExitCode, HintLogin, HintNotFound, NotSignedIn, Cancelled Msg
+	WhoamiFromOIDC, OIDCNotActions, OIDCRequestFailed                    Msg
 	HintFolderToken                                                      Msg
 	RootShort, FlagHost, FlagProject, FlagEnv, FlagJSON                  Msg
 
@@ -123,6 +124,18 @@ var T = struct {
 	HintNotFound: Msg{
 		PT: "Confira o projeto, o ambiente e o nome. `johnnycat projects` lista o que você acessa.",
 		EN: "Check the project, the environment and the name. `johnnycat projects` lists what you can access.",
+	},
+	WhoamiFromOIDC: Msg{
+		PT: "Token: trocado pelo token OIDC desta execução do GitHub Actions (JOHNNYCAT_IDENTITY).",
+		EN: "Token: traded for the OIDC token of this GitHub Actions run (JOHNNYCAT_IDENTITY).",
+	},
+	OIDCNotActions: Msg{
+		PT: "JOHNNYCAT_IDENTITY está definida, mas esta execução não pode pedir um token OIDC; dê ao job `permissions: id-token: write`",
+		EN: "JOHNNYCAT_IDENTITY is set, but this run cannot request an OIDC token; give the job `permissions: id-token: write`",
+	},
+	OIDCRequestFailed: Msg{
+		PT: "o GitHub Actions não emitiu o token OIDC: %v",
+		EN: "GitHub Actions did not issue the OIDC token: %v",
 	},
 	NotSignedIn: Msg{
 		PT: "você não entrou em %s; rode `johnnycat login` ou defina JOHNNYCAT_TOKEN",

@@ -42,7 +42,9 @@ func (a *app) runValues(ctx context.Context, f fallbackFlags) (map[string]string
 	if err != nil {
 		return nil, err
 	}
-	enabled := !f.off
+	// An access traded in GitHub Actions is new on every command: a copy keyed
+	// by it could never be read back, and would only leave secrets on the runner.
+	enabled := !f.off && a.source != "oidc"
 	file, err := readProject()
 	if err != nil {
 		return nil, err

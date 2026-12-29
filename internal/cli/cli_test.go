@@ -36,7 +36,7 @@ func newFake(t *testing.T) *fake {
 	// The expectations of these tests are in Portuguese.
 	t.Setenv("JOHNNYCAT_LANG", "pt")
 	t.Cleanup(func() { i18n.Set(i18n.EN) })
-	for _, k := range []string{"JOHNNYCAT_TOKEN", "JOHNNYCAT_HOST", "JOHNNYCAT_PROJECT", "JOHNNYCAT_ENV"} {
+	for _, k := range []string{"JOHNNYCAT_TOKEN", "JOHNNYCAT_HOST", "JOHNNYCAT_PROJECT", "JOHNNYCAT_ENV", "JOHNNYCAT_IDENTITY", "ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN"} {
 		t.Setenv(k, "")
 	}
 	t.Chdir(t.TempDir())
@@ -48,6 +48,17 @@ func newFake(t *testing.T) *fake {
 		if f.status != 0 {
 			w.WriteHeader(f.status)
 			io.WriteString(w, `{"error":{"code":"refused","message":"refused by the test"}}`)
+			return
+		}
+		if r.URL.Path == "/api/v1/auth/oidc" {
+			var in struct{ Identity, Token string }
+			json.NewDecoder(r.Body).Decode(&in)
+			if in.Identity != "rule-1" || in.Token != "run-token" {
+				w.WriteHeader(401)
+				io.WriteString(w, `{"error":{"code":"oidc_denied","message":"Nenhuma regra aceita."}}`)
+				return
+			}
+			put(map[string]string{"token": "svc"})
 			return
 		}
 		auth := r.Header.Get("Authorization")

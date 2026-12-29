@@ -195,6 +195,23 @@ Create a service token in the dashboard and set `JOHNNYCAT_TOKEN`. It already de
 JOHNNYCAT_HOST=https://your-server JOHNNYCAT_TOKEN=jcs_... johnnycat run -- ./deploy.sh
 ```
 
+### GitHub Actions without a stored token
+
+In the dashboard, under the project's Service tokens, an admin creates a rule for the repository and copies its identifier. The job needs `id-token: write`; the CLI asks GitHub for the run's OIDC token and trades it for a 10-minute access to the rule's environment. The identifier is not a secret:
+
+```yaml
+permissions:
+  id-token: write
+  contents: read
+steps:
+  - run: curl -Ls https://cli.johnnycat.net/install.sh | sh
+  - run: johnnycat run -- npm run build
+    env:
+      JOHNNYCAT_IDENTITY: 3f6c...
+```
+
+Each command makes its own trade, so a job can run for longer than 10 minutes. `JOHNNYCAT_TOKEN`, when set, wins. When the rule names a branch or a GitHub environment, the run has to match it, and the error says which one does not.
+
 ### A server that keeps the token
 
 On a VPS, instead of leaving the token in a shell profile, store it once for the application's folder. The value is asked for without showing it, or read from standard input; it is never an argument, which would show in `ps` and in the shell history:
@@ -245,6 +262,7 @@ The order is flag, environment variable, file.
 | `-p, --project` | `JOHNNYCAT_PROJECT` | name or id |
 | `-e, --env` | `JOHNNYCAT_ENV` | environment |
 | | `JOHNNYCAT_TOKEN` | token, in place of the stored service token and of the login |
+| | `JOHNNYCAT_IDENTITY` | identifier of a trust rule; in GitHub Actions, replaces the token |
 | | `JOHNNYCAT_LANG` | language of the texts: `pt` or `en` |
 
 The login token is kept in the system keyring (Keychain, Credential Manager or Secret Service). Without a keyring, it goes to a file that only your user can read, and the CLI warns you. HTTP without TLS is only accepted on localhost.
