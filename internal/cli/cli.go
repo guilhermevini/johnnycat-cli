@@ -500,6 +500,7 @@ func (a *app) choose(label string, items []string) (int, error) {
 func (a *app) runCmd() *cobra.Command {
 	var command, mount, mountFormat string
 	var preserve bool
+	var fb fallbackFlags
 	cmd := &cobra.Command{
 		Use: tr.RunUse.String(), Short: tr.RunShort.String(), Long: tr.RunLong.String(),
 		Example: tr.RunExample.String(),
@@ -527,7 +528,7 @@ func (a *app) runCmd() *cobra.Command {
 					return err
 				}
 			}
-			vars, err := a.values(cmd.Context())
+			vars, err := a.runValues(cmd.Context(), fb)
 			if err != nil {
 				return err
 			}
@@ -545,6 +546,7 @@ func (a *app) runCmd() *cobra.Command {
 			return a.runMounted(args, os.Environ(), mount, text)
 		},
 	}
+	fb.add(cmd)
 	cmd.Flags().StringVar(&mount, "mount", "", tr.FlagMount.String())
 	cmd.Flags().StringVar(&mountFormat, "mount-format", "", tr.FlagMountFormat.Sprintf(strings.Join(formats, ", ")))
 	cmd.Flags().StringVar(&command, "command", "", tr.FlagCommand.String())

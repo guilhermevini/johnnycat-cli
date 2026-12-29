@@ -35,6 +35,12 @@ func path() (string, error) {
 	return filepath.Join(d, "johnnycat", "config.json"), err
 }
 
+// Dir is the folder where the CLI keeps its own files.
+func Dir() (string, error) {
+	p, err := path()
+	return filepath.Dir(p), err
+}
+
 func load() (f file, err error) {
 	p, err := path()
 	if err != nil {

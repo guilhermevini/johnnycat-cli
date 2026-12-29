@@ -37,10 +37,14 @@ var T = struct {
 	NoProject, NeedEnv                                               Msg
 
 	// run
-	RunUse, RunShort, RunLong, RunExample, RunNeedCommand Msg
-	FlagMount, FlagMountFormat, MountExists               Msg
-	MountUnsupported, MountFormatAlone                    Msg
-	FlagCommand, FlagPreserveEnv                          Msg
+	RunUse, RunShort, RunLong, RunExample, RunNeedCommand              Msg
+	FlagMount, FlagMountFormat, MountExists                            Msg
+	MountUnsupported, MountFormatAlone                                 Msg
+	FlagFallback, FlagNoFallback, FlagFallbackOnly, FlagFallbackMaxAge Msg
+	FallbackUsing, FallbackNone, FallbackUnreadable, FallbackExpired   Msg
+	FallbackNotSaved                                                   Msg
+	FallbackBecause                                                    Msg
+	FlagCommand, FlagPreserveEnv                                       Msg
 
 	// secrets
 	SecretsShort, FlagShow, ColName, ColValue, ColVersion              Msg
@@ -381,6 +385,46 @@ the environment variables. A file that already exists at that path is never over
 	RunExample: Msg{
 		PT: "  johnnycat run -- npm start\n  johnnycat run -e prd -- ./migrate up\n  johnnycat run --command 'echo $API_URL | wc -c'\n  johnnycat run --mount config.json -- ./app",
 		EN: "  johnnycat run -- npm start\n  johnnycat run -e prd -- ./migrate up\n  johnnycat run --command 'echo $API_URL | wc -c'\n  johnnycat run --mount config.json -- ./app",
+	},
+	FlagFallback: Msg{
+		PT: "guarda uma cópia cifrada dos secrets e a usa se o servidor estiver inacessível (já é o padrão com service token)",
+		EN: "keep an encrypted copy of the secrets and use it if the server cannot be reached (already the default with a service token)",
+	},
+	FlagNoFallback: Msg{
+		PT: "não guarda nem usa a cópia cifrada",
+		EN: "neither keep nor use the encrypted copy",
+	},
+	FlagFallbackOnly: Msg{
+		PT: "usa só a cópia cifrada, sem falar com o servidor",
+		EN: "use only the encrypted copy, without talking to the server",
+	},
+	FlagFallbackMaxAge: Msg{
+		PT: "idade máxima da cópia para ela ser usada",
+		EN: "how old the copy can be and still be used",
+	},
+	FallbackBecause: Msg{
+		PT: "O servidor não respondeu: %v",
+		EN: "The server did not answer: %v",
+	},
+	FallbackUsing: Msg{
+		PT: "Aviso: usando a cópia dos secrets gravada em %s. Esta leitura não aparece na auditoria.",
+		EN: "Warning: using the copy of the secrets saved on %s. This read does not show in the audit log.",
+	},
+	FallbackNone: Msg{
+		PT: "ainda não há cópia dos secrets nesta máquina; rode uma vez com o servidor acessível",
+		EN: "there is no copy of the secrets on this machine yet; run once with the server reachable",
+	},
+	FallbackUnreadable: Msg{
+		PT: "a cópia dos secrets nesta máquina está danificada ou é de outro token, e foi apagada",
+		EN: "the copy of the secrets on this machine is damaged or belongs to another token, and was deleted",
+	},
+	FallbackExpired: Msg{
+		PT: "a cópia dos secrets nesta máquina é de %s, mais antiga que o permitido, e foi apagada",
+		EN: "the copy of the secrets on this machine is from %s, older than allowed, and was deleted",
+	},
+	FallbackNotSaved: Msg{
+		PT: "Aviso: a cópia cifrada dos secrets não foi gravada: %v",
+		EN: "Warning: the encrypted copy of the secrets was not saved: %v",
 	},
 	FlagMount: Msg{
 		PT: "entrega os secrets por um arquivo temporário neste caminho, em vez de variáveis de ambiente",

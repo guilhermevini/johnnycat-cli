@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -30,6 +31,19 @@ type Error struct {
 }
 
 func (e *Error) Error() string { return e.Message }
+
+// down marks a failure to get an answer from the server, as opposed to an answer that refuses.
+type down struct{ error }
+
+func (d down) Unwrap() error { return d.error }
+
+// Unavailable says whether the server could not be reached or failed on its side
+// (5xx). A refusal such as 401, 403 or 404 is an answer, not unavailability.
+func Unavailable(err error) bool {
+	var d down
+	var ae *Error
+	return errors.As(err, &d) || (errors.As(err, &ae) && ae.Status >= 500)
+}
 
 // New refuses HTTP without TLS outside the local machine: token and secrets would travel in the clear.
 func New(host, token, version string) (*Client, error) {
@@ -72,16 +86,19 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
-		return i18n.T.Unreachable.Errorf(c.Host, err)
+		return down{i18n.T.Unreachable.Errorf(c.Host, err)}
 	}
 	defer res.Body.Close()
 	raw, err := io.ReadAll(res.Body)
 	if err != nil {
-		return err
+		return down{err}
 	}
 	if res.StatusCode >= 300 {
 		var e struct{ Error *Error }
 		if json.Unmarshal(raw, &e) != nil || e.Error == nil {
+			if res.StatusCode >= 500 {
+				return down{i18n.T.BadStatus.Errorf(c.Host, res.StatusCode)}
+			}
 			return i18n.T.BadStatus.Errorf(c.Host, res.StatusCode)
 		}
 		e.Error.Status = res.StatusCode

@@ -152,6 +152,8 @@ johnnycat setup --token < /path/to/token-file
 
 After that, commands in that folder work without `JOHNNYCAT_TOKEN`, and `johnnycat whoami --json` shows `"token_source": "folder"`. The person provides the token file or types the value at the prompt. Never put the token on the command line, in `echo`, or in a file inside the repository, and never read the token file yourself.
 
+With a service token, `johnnycat run` keeps an encrypted copy of the last secrets read and uses it when the server cannot be reached, with a warning that starts with "Warning: using the copy of the secrets" ("Aviso: usando a cópia dos secrets"). Tell the person when you see it: the values may be out of date. A refused token (401, 403) is never worked around, and it deletes the copy. `--no-fallback` turns the copy off.
+
 You do not create the service token: that is done in the dashboard. Never write the token in a repository file or in the pipeline YAML.
 
 ## Errors

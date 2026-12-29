@@ -125,7 +125,15 @@ func (a *app) connect(ctx context.Context) (*api.Client, api.Env, error) {
 }
 
 func (a *app) values(ctx context.Context) (map[string]string, error) {
-	c, t, err := a.connect(ctx)
+	c, err := a.client()
+	if err != nil {
+		return nil, err
+	}
+	return a.fetch(ctx, c)
+}
+
+func (a *app) fetch(ctx context.Context, c *api.Client) (map[string]string, error) {
+	t, err := a.target(ctx, c)
 	if err != nil {
 		return nil, err
 	}

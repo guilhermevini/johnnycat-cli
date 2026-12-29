@@ -27,6 +27,7 @@ type fake struct {
 	calls    []string
 	langs    []string // Accept-Language of each call
 	readOnly bool
+	status   int // when set, every call is answered with it
 }
 
 func newFake(t *testing.T) *fake {
@@ -44,6 +45,11 @@ func newFake(t *testing.T) *fake {
 		f.calls = append(f.calls, r.Method+" "+r.URL.Path)
 		f.langs = append(f.langs, r.Header.Get("Accept-Language"))
 		put := func(v any) { json.NewEncoder(w).Encode(v) }
+		if f.status != 0 {
+			w.WriteHeader(f.status)
+			io.WriteString(w, `{"error":{"code":"refused","message":"refused by the test"}}`)
+			return
+		}
 		auth := r.Header.Get("Authorization")
 		if auth != "Bearer cli" && auth != "Bearer svc" {
 			w.WriteHeader(401)
