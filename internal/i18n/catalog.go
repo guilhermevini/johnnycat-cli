@@ -1,13 +1,13 @@
 package i18n
 
-// T tem todos os textos que a pessoa lê. Um texto novo entra aqui nos dois
-// idiomas; o teste do pacote falha se um deles faltar ou se os verbos de
-// formatação forem diferentes.
+// T has all the texts the person reads. A new text goes in here in both
+// languages; the package test fails if one of them is missing or if the
+// formatting verbs differ.
 //
-// Nomes de comandos, flags, chaves do JSON e formatos de exportação não são
-// textos: ficam no código e são iguais nos dois idiomas.
+// Command names, flags, JSON keys and export formats are not texts: they stay
+// in the code and are the same in both languages.
 var T = struct {
-	// Geral
+	// General
 	ErrorLine, ExitCode, HintLogin, HintNotFound, NotSignedIn, Cancelled Msg
 	RootShort, FlagHost, FlagProject, FlagEnv, FlagJSON                  Msg
 
@@ -22,7 +22,7 @@ var T = struct {
 	SetupDone, PromptProject, PromptEnvironment                Msg
 	ChooseEmpty, ChooseNoTerminal                              Msg
 
-	// Projeto e ambiente em uso
+	// Project and environment in use
 	ProjectFileHeader, ProjectNotFound, ProjectAmbiguous, TokenScope Msg
 	NoProject, NeedEnv                                               Msg
 
@@ -44,10 +44,10 @@ var T = struct {
 	Changed, Deleted, NothingChanged                                   Msg
 	DownloadShort, FlagOutput, BadFormat, Downloaded, DockerLineBreak  Msg
 
-	// Cliente da API
+	// API client
 	InvalidHost, NotHTTPS, Unreachable, BadStatus, BadResponse Msg
 
-	// Arquivo .env
+	// .env file
 	EnvMissingEquals, EnvBadName, EnvUnclosedQuote, EnvTextAfterQuote Msg
 }{
 	ErrorLine: Msg{
@@ -270,7 +270,7 @@ var T = struct {
 		PT: "EM",
 		EN: "AT",
 	},
-	// Formato de data do pacote time.
+	// Date layout of the time package.
 	DateLayout: Msg{
 		PT: "02/01/2006 15:04",
 		EN: "2006-01-02 15:04",
@@ -343,7 +343,7 @@ var T = struct {
 		PT: "%s e mais %d",
 		EN: "%s and %d more",
 	},
-	// Lista de nomes, projeto, ambiente.
+	// List of names, project, environment.
 	ConfirmSetPrompt: Msg{
 		PT: "Gravar %s em %s/%s? [s/N]: ",
 		EN: "Set %s in %s/%s? [y/N]: ",
@@ -364,7 +364,7 @@ var T = struct {
 		PT: "cancelado, nada foi alterado",
 		EN: "canceled, nothing was changed",
 	},
-	// Ambiente, lista de nomes.
+	// Environment, list of names.
 	Changed: Msg{
 		PT: "Gravado em %s: %s\n",
 		EN: "Set in %s: %s\n",

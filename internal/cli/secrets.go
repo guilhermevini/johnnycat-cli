@@ -58,7 +58,7 @@ func (a *app) secretsCmd() *cobra.Command {
 		for _, s := range ss {
 			row := []string{s.Name, fmt.Sprint(s.Version), s.UpdatedBy, s.UpdatedAt.Local().Format(tr.DateLayout.String())}
 			if show {
-				// %q evita que quebras de linha e escapes de terminal bagunçem a tabela.
+				// %q keeps line breaks and terminal escapes from messing up the table.
 				row = slices.Insert(row, 1, fmt.Sprintf("%q", s.Value))
 			}
 			rows = append(rows, row)
@@ -131,10 +131,10 @@ func (a *app) readValue(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// `echo valor |` acrescenta uma quebra que não faz parte do valor.
+	// `echo value |` adds a line break that is not part of the value.
 	v := strings.TrimSuffix(strings.TrimSuffix(string(b), "\n"), "\r")
 	if v == "" {
-		// Um agente ou script com a entrada fechada gravaria vazio sem querer.
+		// An agent or script with closed input would set an empty value by accident.
 		return "", tr.EmptyStdin.Errorf(name, name)
 	}
 	return v, nil
@@ -174,11 +174,11 @@ func (a *app) confirmFlags(cmd *cobra.Command, yes *bool) *cobra.Command {
 	return a.jsonFlag(cmd)
 }
 
-// isProd segue a regra do painel: prd, prod, production...
+// isProd follows the dashboard rule: prd, prod, production...
 func isProd(env string) bool { return strings.HasPrefix(env, "prd") || strings.HasPrefix(env, "prod") }
 
-// confirm protege contra engano de quem opera o terminal. Quem não pode
-// alterar continua barrado pela API.
+// confirm protects against a mistake by whoever operates the terminal. Whoever
+// is not allowed to change is still blocked by the API.
 func (a *app) confirm(cmd *cobra.Command, c *api.Client, t api.Env, set map[string]string, del []string) error {
 	prompt, required, names := tr.ConfirmSetPrompt, tr.ConfirmSetRequired, slices.Sorted(maps.Keys(set))
 	if len(del) > 0 {
@@ -280,7 +280,7 @@ func (a *app) downloadCmd() *cobra.Command {
 	return cmd
 }
 
-// writePrivate garante 0600 mesmo quando o arquivo já existia mais aberto.
+// writePrivate ensures 0600 even when the file already existed with wider permissions.
 func writePrivate(path, text string) error {
 	f, err := os.CreateTemp(filepath.Dir(path), ".johnnycat-*")
 	if err != nil {
@@ -304,7 +304,7 @@ func render(format string, vars map[string]string) (string, error) {
 	case "json":
 		var b strings.Builder
 		enc := json.NewEncoder(&b)
-		enc.SetEscapeHTML(false) // mantém & < > legíveis nas URLs
+		enc.SetEscapeHTML(false) // keeps & < > readable in URLs
 		enc.SetIndent("", "  ")
 		err := enc.Encode(vars)
 		return b.String(), err
@@ -312,7 +312,7 @@ func render(format string, vars map[string]string) (string, error) {
 		b, err := yaml.Marshal(vars)
 		return string(b), err
 	case "docker":
-		// `docker --env-file` não entende aspas nem valores com várias linhas.
+		// `docker --env-file` does not understand quotes or multi-line values.
 		var b strings.Builder
 		for _, k := range slices.Sorted(maps.Keys(vars)) {
 			if strings.ContainsAny(vars[k], "\r\n") {

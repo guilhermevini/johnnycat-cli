@@ -23,14 +23,14 @@ type fake struct {
 	*httptest.Server
 	secrets  map[string]string
 	calls    []string
-	langs    []string // Accept-Language de cada chamada
+	langs    []string // Accept-Language of each call
 	readOnly bool
 }
 
 func newFake(t *testing.T) *fake {
 	keyring.MockInit()
 	t.Setenv("JOHNNYCAT_CONFIG_DIR", t.TempDir())
-	// As expectativas destes testes estão em português.
+	// The expectations of these tests are in Portuguese.
 	t.Setenv("JOHNNYCAT_LANG", "pt")
 	t.Cleanup(func() { i18n.Set(i18n.EN) })
 	for _, k := range []string{"JOHNNYCAT_TOKEN", "JOHNNYCAT_HOST", "JOHNNYCAT_PROJECT", "JOHNNYCAT_ENV"} {
@@ -57,7 +57,7 @@ func newFake(t *testing.T) *fake {
 			put(map[string]any{"projects": []any{
 				map[string]any{"id": "id1", "slug": "api", "workspace_name": "Acme", "environments": []string{"dev", "prd"}},
 				map[string]any{"id": "id2", "slug": "web", "workspace_name": "Acme", "environments": []string{"dev"}},
-				map[string]any{"id": "id3", "slug": "web", "workspace_name": "Outra", "environments": []string{"dev"}},
+				map[string]any{"id": "id3", "slug": "web", "workspace_name": "Other", "environments": []string{"dev"}},
 			}})
 		case strings.HasSuffix(r.URL.Path, "/secrets") && r.Method == "GET":
 			list := []any{}
@@ -103,7 +103,7 @@ func run(t *testing.T, stdin string, args ...string) (string, error) {
 	return invoke(t, false, stdin, args...)
 }
 
-// runTTY simula uma pessoa no terminal respondendo com stdin.
+// runTTY simulates a person at the terminal answering with stdin.
 func runTTY(t *testing.T, stdin string, args ...string) (string, error) {
 	t.Helper()
 	return invoke(t, true, stdin, args...)
@@ -121,7 +121,7 @@ func invoke(t *testing.T, tty bool, stdin string, args ...string) (string, error
 func TestWorkflow(t *testing.T) {
 	f := newFake(t)
 	if _, err := run(t, "", "whoami", "--host", f.URL); err == nil {
-		t.Fatal("deveria exigir login")
+		t.Fatal("should require login")
 	}
 	if ok, err := creds.Save(f.URL, "cli"); !ok || err != nil {
 		t.Fatal(ok, err)
@@ -133,16 +133,16 @@ func TestWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := run(t, "", "setup", "-p", "web", "-e", "dev"); err == nil {
-		t.Fatal("nome ambíguo deveria falhar")
+		t.Fatal("an ambiguous name should fail")
 	}
-	if _, err := run(t, "", "setup", "-p", "api", "-e", "nada"); err == nil {
-		t.Fatal("ambiente inexistente deveria falhar")
+	if _, err := run(t, "", "setup", "-p", "api", "-e", "missing"); err == nil {
+		t.Fatal("a missing environment should fail")
 	}
 	if _, err := run(t, "", "setup", "-p", "api", "-e", "dev"); err != nil {
 		t.Fatal(err)
 	}
 	os.Mkdir("sub", 0o755)
-	t.Chdir("sub") // o arquivo é achado a partir de subpastas
+	t.Chdir("sub") // the file is found from subfolders
 	out, err := run(t, "", "secrets")
 	if err != nil || strings.Contains(out, `"1"`) || !strings.Contains(out, "MULTI") {
 		t.Fatal(out, err)
@@ -154,7 +154,7 @@ func TestWorkflow(t *testing.T) {
 	if last := f.calls[len(f.calls)-1]; !strings.Contains(last, "/prd/") {
 		t.Fatal(last)
 	}
-	if _, err := run(t, "valor com = e espaço\n", "secrets", "set", "NOVO"); err != nil || f.secrets["NOVO"] != "valor com = e espaço" {
+	if _, err := run(t, "café with = and a space\n", "secrets", "set", "NEW"); err != nil || f.secrets["NEW"] != "café with = and a space" {
 		t.Fatal(f.secrets, err)
 	}
 	if _, err := run(t, "", "secrets", "set", "URL=a=b"); err != nil || f.secrets["URL"] != "a=b" {
@@ -168,7 +168,7 @@ func TestWorkflow(t *testing.T) {
 		t.Fatal(st.Mode())
 	}
 	if _, err := run(t, "", "secrets", "download", "-f", "docker"); err == nil {
-		t.Fatal("docker com várias linhas deveria falhar")
+		t.Fatal("docker with multi-line values should fail")
 	}
 }
 
@@ -184,26 +184,26 @@ func TestServiceToken(t *testing.T) {
 		t.Fatal(last)
 	}
 	if _, err := run(t, "", "secrets", "-e", "dev"); err == nil {
-		t.Fatal("token de prd não pode fingir ser dev")
+		t.Fatal("a prd token cannot pretend to be dev")
 	}
 }
 
 func TestInsecureHost(t *testing.T) {
 	newFake(t)
 	t.Setenv("JOHNNYCAT_TOKEN", "svc")
-	if _, err := run(t, "", "whoami", "--host", "http://exemplo.com"); err == nil || !strings.Contains(err.Error(), "HTTPS") {
+	if _, err := run(t, "", "whoami", "--host", "http://example.com"); err == nil || !strings.Contains(err.Error(), "HTTPS") {
 		t.Fatal(err)
 	}
 }
 
 func TestMergeEnv(t *testing.T) {
-	base := []string{"PATH=/bin", "A=velho"}
-	got := mergeEnv(base, map[string]string{"A": "novo"}, false)
-	if !slices.Contains(got, "A=novo") || slices.Contains(got, "A=velho") {
+	base := []string{"PATH=/bin", "A=old"}
+	got := mergeEnv(base, map[string]string{"A": "new"}, false)
+	if !slices.Contains(got, "A=new") || slices.Contains(got, "A=old") {
 		t.Fatal(got)
 	}
-	got = mergeEnv(base, map[string]string{"A": "novo"}, true)
-	if !slices.Contains(got, "A=velho") || len(got) != 2 {
+	got = mergeEnv(base, map[string]string{"A": "new"}, true)
+	if !slices.Contains(got, "A=old") || len(got) != 2 {
 		t.Fatal(got)
 	}
 }
@@ -248,16 +248,16 @@ func patches(f *fake) (n int) {
 func TestConfirm(t *testing.T) {
 	f := setup(t, "dev")
 
-	// Remover confirma em qualquer ambiente; sem terminal, só com --yes.
+	// Deleting confirms in any environment; without a terminal, only with --yes.
 	_, err := run(t, "", "secrets", "delete", "A")
 	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(err.Error(), "api/dev") || f.secrets["A"] != "1" || patches(f) != 0 {
 		t.Fatal(err, f.secrets, f.calls)
 	}
 	if _, err := runTTY(t, "n\n", "secrets", "delete", "A"); err == nil || f.secrets["A"] != "1" {
-		t.Fatal("responder não deveria cancelar", err)
+		t.Fatal("answering no should cancel", err)
 	}
 	if _, err := runTTY(t, "\n", "secrets", "delete", "A"); err == nil || patches(f) != 0 {
-		t.Fatal("o padrão é não", err)
+		t.Fatal("the default is no", err)
 	}
 	if _, err := runTTY(t, "s\n", "secrets", "delete", "A"); err != nil || f.secrets["A"] != "" {
 		t.Fatal(err, f.secrets)
@@ -266,12 +266,12 @@ func TestConfirm(t *testing.T) {
 		t.Fatal(err, f.secrets)
 	}
 
-	// Gravar fora de produção não pergunta.
+	// Setting outside production does not ask.
 	if _, err := run(t, "", "secrets", "set", "PORT=8080"); err != nil || f.secrets["PORT"] != "8080" {
 		t.Fatal(err)
 	}
 
-	// Em produção, gravar e importar confirmam.
+	// In production, setting and importing confirm.
 	n := patches(f)
 	if _, err := run(t, "", "secrets", "set", "PORT=1", "-e", "prd"); err == nil || !strings.Contains(err.Error(), "api/prd") || patches(f) != n {
 		t.Fatal(err)
@@ -286,22 +286,22 @@ func TestConfirm(t *testing.T) {
 	if _, err := run(t, "", "secrets", "set", "PORT=1", "-e", "prd", "-y"); err != nil || f.secrets["PORT"] != "1" {
 		t.Fatal(err)
 	}
-	// Com --json não há pergunta, mesmo no terminal.
+	// With --json there is no prompt, even at the terminal.
 	n = patches(f)
 	if out, err := runTTY(t, "s\n", "secrets", "delete", "B", "--json"); err == nil || out != "" || patches(f) != n {
 		t.Fatal(out, err)
 	}
 }
 
-func TestConfirmNaoDaPermissao(t *testing.T) {
+func TestConfirmDoesNotGrantPermission(t *testing.T) {
 	f := newFake(t)
 	f.readOnly = true
 	t.Setenv("JOHNNYCAT_HOST", f.URL)
 	t.Setenv("JOHNNYCAT_TOKEN", "svc")
 	if _, err := run(t, "", "secrets", "delete", "A", "--yes"); err == nil || f.secrets["A"] != "1" {
-		t.Fatal("a API é quem decide a permissão", err)
+		t.Fatal("the API is the one that decides the permission", err)
 	}
-	// O service token já diz o nome do projeto: a mensagem não precisa de outra consulta.
+	// The service token already gives the project name: the message does not need another lookup.
 	_, err := run(t, "", "secrets", "delete", "A")
 	if err == nil || !strings.Contains(err.Error(), "api/prd") || slices.Contains(f.calls, "GET /api/v1/projects") {
 		t.Fatal(err, f.calls)
@@ -311,14 +311,14 @@ func TestConfirmNaoDaPermissao(t *testing.T) {
 func TestEmptyStdin(t *testing.T) {
 	f := setup(t, "dev")
 	for _, in := range []string{"", "\n"} {
-		if _, err := run(t, in, "secrets", "set", "VAZIO"); err == nil || patches(f) != 0 {
-			t.Fatalf("entrada %q deveria falhar: %v", in, err)
+		if _, err := run(t, in, "secrets", "set", "EMPTY"); err == nil || patches(f) != 0 {
+			t.Fatalf("input %q should fail: %v", in, err)
 		}
 	}
-	if _, err := run(t, "", "secrets", "set", "VAZIO="); err != nil {
+	if _, err := run(t, "", "secrets", "set", "EMPTY="); err != nil {
 		t.Fatal(err)
 	}
-	if v, ok := f.secrets["VAZIO"]; !ok || v != "" {
+	if v, ok := f.secrets["EMPTY"]; !ok || v != "" {
 		t.Fatal(f.secrets)
 	}
 }
@@ -329,7 +329,7 @@ func TestJSON(t *testing.T) {
 		t.Helper()
 		var m map[string]any
 		if err != nil || json.Unmarshal([]byte(out), &m) != nil {
-			t.Fatalf("saída não é um documento JSON: %q %v", out, err)
+			t.Fatalf("output is not a JSON document: %q %v", out, err)
 		}
 		return m
 	}
@@ -345,9 +345,9 @@ func TestJSON(t *testing.T) {
 	if parse(out, err); !strings.Contains(out, `"value": "1"`) {
 		t.Fatal(out)
 	}
-	out, err = run(t, "", "secrets", "set", "A=segredo", "--json")
+	out, err = run(t, "", "secrets", "set", "A=topsecret", "--json")
 	m = parse(out, err)
-	if strings.Contains(out, "segredo") || m["project_id"] != "id1" || len(m["changed"].([]any)) != 1 || len(m["deleted"].([]any)) != 0 {
+	if strings.Contains(out, "topsecret") || m["project_id"] != "id1" || len(m["changed"].([]any)) != 1 || len(m["deleted"].([]any)) != 0 {
 		t.Fatal(out)
 	}
 	out, err = run(t, "", "secrets", "delete", "A", "--json", "--yes")
@@ -367,7 +367,7 @@ func TestJSON(t *testing.T) {
 	if m = parse(out, err); m["type"] != "user" || m["email"] != "ana@x.com" || m["host"] != f.URL {
 		t.Fatal(out)
 	}
-	// Lista vazia é [], não null.
+	// An empty list is [], not null.
 	f.secrets = map[string]string{}
 	if out, _ := run(t, "", "secrets", "--json"); !strings.Contains(out, `"secrets": []`) {
 		t.Fatal(out)

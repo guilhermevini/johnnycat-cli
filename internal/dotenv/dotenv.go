@@ -1,4 +1,4 @@
-// Package dotenv lê e escreve arquivos .env.
+// Package dotenv reads and writes .env files.
 package dotenv
 
 import (
@@ -13,8 +13,8 @@ import (
 
 var nameRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-// Parse aceita comentários, `export`, aspas simples (literais) e aspas duplas
-// (com escapes), ambas podendo ocupar várias linhas. Não expande variáveis.
+// Parse accepts comments, `export`, single quotes (literal) and double quotes
+// (with escapes), both of which may span several lines. It does not expand variables.
 func Parse(src string) (map[string]string, error) {
 	src = strings.ReplaceAll(strings.TrimPrefix(src, "\ufeff"), "\r\n", "\n")
 	out := map[string]string{}
@@ -70,7 +70,7 @@ func Parse(src string) (map[string]string, error) {
 	return out, nil
 }
 
-// quoted lê um valor entre aspas e devolve quantos bytes consumiu.
+// quoted reads a quoted value and returns how many bytes it consumed.
 func quoted(s string) (string, int, bool) {
 	q := s[0]
 	var b strings.Builder
@@ -102,7 +102,7 @@ func quoted(s string) (string, int, bool) {
 
 var escaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`, "\r", `\r`, "\t", `\t`, "$", `\$`, "`", "\\`")
 
-// Format escreve em ordem alfabética, sempre entre aspas duplas.
+// Format writes in alphabetical order, always in double quotes.
 func Format(vars map[string]string) string {
 	var b strings.Builder
 	for _, k := range slices.Sorted(maps.Keys(vars)) {

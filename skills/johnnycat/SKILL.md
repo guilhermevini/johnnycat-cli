@@ -1,43 +1,43 @@
 ---
 name: johnnycat
-description: Usa o CLI do johnnycat para rodar comandos com os secrets do projeto e para listar, gravar ou remover secrets sem que os valores apareçam na conversa. Use quando o projeto tiver um arquivo .johnnycat.yaml, quando um comando precisar de variáveis de ambiente, chaves de API ou credenciais que não estão no repositório, ou quando a pessoa falar em johnnycat, secrets, .env ou service token.
+description: Uses the johnnycat CLI to run commands with the project's secrets and to list, set or remove secrets without the values showing up in the conversation. Use when the project has a .johnnycat.yaml file, when a command needs environment variables, API keys or credentials that are not in the repository, or when the person mentions johnnycat, secrets, .env or service token.
 ---
 
 # johnnycat
 
-O johnnycat guarda os secrets do time no servidor e o CLI os entrega direto ao processo que precisa deles. O projeto não tem arquivo `.env`.
+johnnycat keeps the team's secrets on the server and the CLI delivers them straight to the process that needs them. The project has no `.env` file.
 
-Você usa o CLI com o login da pessoa. Tudo o que você fizer aparece na auditoria com o e-mail dela.
+You use the CLI with the person's login. Everything you do shows up in the audit log with their email.
 
-## A regra principal
+## The main rule
 
-**Os valores dos secrets não devem aparecer na conversa.** O que um comando escreve na saída entra na conversa, e daí pode ir para registros e históricos. Então:
+**The values of the secrets must not show up in the conversation.** What a command writes to the output enters the conversation, and from there it can go to logs and histories. So:
 
-- Para um programa usar os secrets, rode `johnnycat run -- comando`. Nada é impresso.
-- Para saber quais secrets existem, rode `johnnycat secrets --json`. Ele lista nomes, versões e datas, sem valores.
-- Não rode `johnnycat secrets --show`, `johnnycat secrets get` nem `johnnycat secrets download` sem `-o`. Os três escrevem valores na saída.
-- Não rode `johnnycat run -- env`, `printenv`, `echo $NOME` nem nada que imprima o ambiente.
-- Não grave os secrets em arquivo para depois ler o arquivo.
+- For a program to use the secrets, run `johnnycat run -- command`. Nothing is printed.
+- To know which secrets exist, run `johnnycat secrets --json`. It lists names, versions and dates, without values.
+- Do not run `johnnycat secrets --show`, `johnnycat secrets get` or `johnnycat secrets download` without `-o`. All three write values to the output.
+- Do not run `johnnycat run -- env`, `printenv`, `echo $NAME` or anything that prints the environment.
+- Do not write the secrets to a file to read the file afterwards.
 
-Se a pessoa pedir claramente para ver um valor, avise que ele vai ficar na conversa e sugira que ela mesma rode o comando no terminal dela.
+If the person clearly asks to see a value, warn them that it will stay in the conversation and suggest that they run the command themselves in their terminal.
 
-## Antes de começar
+## Before you start
 
 ```sh
-johnnycat whoami --json     # quem está logado; falha se ninguém estiver
-johnnycat projects --json   # projetos e ambientes que a conta alcança
+johnnycat whoami --json     # who is signed in; fails if nobody is
+johnnycat projects --json   # projects and environments the account can reach
 ```
 
-- **CLI não instalado:** mostre o comando de instalação e deixe a pessoa rodar:
+- **CLI not installed:** show the install command and let the person run it:
   `curl -Ls https://cli.johnnycat.net/install.sh | sh`
-- **"você não entrou em ..."**: peça para a pessoa rodar `johnnycat login` no terminal dela. O login abre o navegador e é ela quem aprova.
-- **"nenhum projeto definido"**: a pasta não tem `.johnnycat.yaml`. Sem terminal interativo, o `setup` precisa dos dois nomes:
-  `johnnycat setup --project NOME --env dev`
-  O arquivo gravado não tem secrets e pode ir para o Git.
+- **"you are not signed in to ..."**: ask the person to run `johnnycat login` in their terminal. The login opens the browser and they are the one who approves.
+- **"no project set"**: the folder has no `.johnnycat.yaml`. Without an interactive terminal, `setup` needs both names:
+  `johnnycat setup --project NAME --env dev`
+  The file it writes has no secrets and can go to Git.
 
-O ambiente padrão é o do `.johnnycat.yaml`. `-e` troca para um comando só, e `-p` troca o projeto.
+The default environment is the one in `.johnnycat.yaml`. `-e` switches it for a single command, and `-p` switches the project.
 
-## Rodar comandos
+## Running commands
 
 ```sh
 johnnycat run -- npm start
@@ -45,46 +45,46 @@ johnnycat run -e stg -- ./migrate up
 johnnycat run --command 'npm run build && npm test'
 ```
 
-Use `--command` quando precisar de shell (pipes, `&&`, variáveis). Quando uma variável já existe no ambiente, o valor do johnnycat ganha; `--preserve-env` inverte isso.
+Use `--command` when you need a shell (pipes, `&&`, variables). When a variable already exists in the environment, the johnnycat value wins; `--preserve-env` reverses that.
 
-Para conferir um secret sem revelar o valor, olhe só se ele existe e o tamanho:
+To check a secret without revealing the value, look only at whether it exists and at its size:
 
 ```sh
 johnnycat run --command 'printf %s "$DATABASE_URL" | wc -c'
 ```
 
-Se um programa falhar por falta de variável, compare o nome que ele espera com a lista de `johnnycat secrets --json` antes de qualquer outra coisa.
+If a program fails for lack of a variable, compare the name it expects with the list from `johnnycat secrets --json` before anything else.
 
-## Gravar
+## Setting
 
-O que importa é por onde o valor passa.
+What matters is where the value passes through.
 
-- **Valor que só a pessoa conhece** (chave de API, senha): peça para ela rodar no terminal dela `johnnycat secrets set NOME`. O CLI pede o valor sem exibir. Não peça para ela colar o valor na conversa.
-- **Valor gerado na hora:** mande pela entrada padrão, sem passar pela conversa:
+- **A value only the person knows** (API key, password): ask them to run `johnnycat secrets set NAME` in their terminal. The CLI asks for the value without showing it. Do not ask them to paste the value into the conversation.
+- **A value generated on the spot:** send it through standard input, without passing through the conversation:
   `openssl rand -hex 32 | johnnycat secrets set SESSION_KEY`
-- **Valor que está num arquivo:** `johnnycat secrets set TLS_KEY < chave.pem`
-- **Valor que não é segredo** (porta, nível de log, URL pública): `johnnycat secrets set PORT=8080 LOG_LEVEL=debug --json`
-- **Um `.env` que já existe:** `johnnycat secrets import .env --json`, sem abrir o arquivo. Depois sugira apagar o `.env` e confira se ele está no `.gitignore`.
+- **A value that is in a file:** `johnnycat secrets set TLS_KEY < key.pem`
+- **A value that is not a secret** (port, log level, public URL): `johnnycat secrets set PORT=8080 LOG_LEVEL=debug --json`
+- **A `.env` that already exists:** `johnnycat secrets import .env --json`, without opening the file. Then suggest deleting the `.env` and check that it is in `.gitignore`.
 
-A entrada padrão vazia é recusada. Para gravar vazio de propósito, use `NOME=`.
+Empty standard input is refused. To set an empty value on purpose, use `NAME=`.
 
-## Remover e mexer em produção
+## Removing and touching production
 
-`secrets delete` sempre pede confirmação. `secrets set` e `secrets import` pedem quando o ambiente é de produção, ou seja, quando o nome começa com `prd` ou `prod`. Você não tem terminal interativo, então o CLI recusa com "exige confirmação: repita o comando com --yes".
+`secrets delete` always asks for confirmation. `secrets set` and `secrets import` ask when the environment is a production one, that is, when the name starts with `prd` or `prod`. You have no interactive terminal, so the CLI refuses with "needs confirmation: run the command again with --yes".
 
-O `--yes` é a confirmação da pessoa, não a sua. Antes de usar:
+The `--yes` is the person's confirmation, not yours. Before using it:
 
-1. Diga o que vai mudar: quais nomes, em qual projeto e ambiente.
-2. Espere a pessoa concordar com essa mudança.
-3. Só então repita o comando com `--yes`.
+1. Say what is going to change: which names, in which project and environment.
+2. Wait for the person to agree to that change.
+3. Only then run the command again with `--yes`.
 
-Não coloque `--yes` de antemão para evitar a recusa. Se a tarefa não falava de produção, não use `-e prd` por conta própria.
+Do not add `--yes` in advance to avoid the refusal. If the task did not mention production, do not use `-e prd` on your own.
 
-Remover não apaga o histórico: as versões anteriores continuam no painel.
+Removing does not erase the history: the previous versions remain in the dashboard.
 
-## CI e servidores
+## CI and servers
 
-Em pipeline e servidor não há login. A pessoa cria um service token no painel, guarda no cofre da plataforma e o expõe como `JOHNNYCAT_TOKEN`. O token já define projeto e ambiente, então não precisa de `setup`, `-p` nem `-e`.
+In a pipeline and on a server there is no login. The person creates a service token in the dashboard, stores it in the platform's secret store and exposes it as `JOHNNYCAT_TOKEN`. The token already defines the project and the environment, so there is no need for `setup`, `-p` or `-e`.
 
 ```yaml
 - run: curl -Ls https://cli.johnnycat.net/install.sh | sh
@@ -93,30 +93,30 @@ Em pipeline e servidor não há login. A pessoa cria um service token no painel,
     JOHNNYCAT_TOKEN: ${{ secrets.JOHNNYCAT_TOKEN }}
 ```
 
-Num servidor com containers:
+On a server with containers:
 
 ```sh
 johnnycat run -- docker compose up -d
-johnnycat secrets download --format docker -o /run/app.env   # quando precisar de arquivo
+johnnycat secrets download --format docker -o /run/app.env   # when a file is needed
 ```
 
-Você não cria o service token: isso é feito no painel. Nunca escreva o token em arquivo do repositório nem no YAML do pipeline.
+You do not create the service token: that is done in the dashboard. Never write the token in a repository file or in the pipeline YAML.
 
-## Erros
+## Errors
 
-Os erros vão para a saída de erro, com código de saída diferente de zero, e dizem o que fazer.
+Errors go to standard error, with a non-zero exit code, and say what to do.
 
-Os textos seguem o idioma do sistema e podem chegar em inglês. Comandos, flags e chaves do `--json` não mudam. Para decidir o que fazer, prefira o código de saída e o `--json`; se precisar comparar o texto, a tabela traz os dois idiomas, e `JOHNNYCAT_LANG=pt` ou `JOHNNYCAT_LANG=en` fixa um deles.
+The texts follow the system language and may come in Portuguese. Commands, flags and `--json` keys do not change. To decide what to do, prefer the exit code and `--json`; if you need to compare the text, the table has both languages, and `JOHNNYCAT_LANG=pt` or `JOHNNYCAT_LANG=en` pins one of them.
 
-| Mensagem | Em inglês | O que fazer |
+| Message | In Portuguese | What to do |
 | --- | --- | --- |
-| `você não entrou em ...` | `you are not signed in to ...` | a pessoa roda `johnnycat login` |
-| `nenhum projeto definido` | `no project set` | `johnnycat setup --project ... --env ...` |
-| `sem terminal interativo: informe --project e --env` | `no interactive terminal: pass --project and --env` | repita com os dois |
-| `projeto "x" não encontrado` | `project "x" not found` | veja os nomes em `johnnycat projects --json` |
-| `x não tem o ambiente "y" (existem: ...)` | `x has no environment "y" (available: ...)` | use um dos ambientes listados |
-| `mais de um workspace tem o projeto "x"` | `more than one workspace has the project "x"` | use o id que aparece em `johnnycat projects` |
-| `o token em JOHNNYCAT_TOKEN só vale para p/e` | `the token in JOHNNYCAT_TOKEN is only valid for p/e` | o service token é de outro ambiente; não tente contornar |
-| `... exige confirmação: repita o comando com --yes` | `... needs confirmation: run the command again with --yes` | siga "Remover e mexer em produção" |
+| `you are not signed in to ...` | `você não entrou em ...` | the person runs `johnnycat login` |
+| `no project set` | `nenhum projeto definido` | `johnnycat setup --project ... --env ...` |
+| `no interactive terminal: pass --project and --env` | `sem terminal interativo: informe --project e --env` | run it again with both |
+| `project "x" not found` | `projeto "x" não encontrado` | see the names in `johnnycat projects --json` |
+| `x has no environment "y" (available: ...)` | `x não tem o ambiente "y" (existem: ...)` | use one of the listed environments |
+| `more than one workspace has the project "x"` | `mais de um workspace tem o projeto "x"` | use the id shown in `johnnycat projects` |
+| `the token in JOHNNYCAT_TOKEN is only valid for p/e` | `o token em JOHNNYCAT_TOKEN só vale para p/e` | the service token belongs to another environment; do not try to work around it |
+| `... needs confirmation: run the command again with --yes` | `... exige confirmação: repita o comando com --yes` | follow "Removing and touching production" |
 
-Um erro de permissão quer dizer que o papel da pessoa ou o token não permite a ação. Conte para ela; não procure outro caminho.
+A permission error means that the person's role or the token does not allow the action. Tell them; do not look for another way.

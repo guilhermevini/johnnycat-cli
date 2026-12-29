@@ -2,8 +2,8 @@ package i18n
 
 import "syscall"
 
-// No Windows as variáveis LANG e LC_* quase nunca existem: pergunta ao
-// sistema o idioma da interface do usuário.
+// On Windows the LANG and LC_* variables almost never exist: ask the system
+// for the user interface language.
 func systemLocale() string {
 	proc := syscall.NewLazyDLL("kernel32.dll").NewProc("GetUserDefaultUILanguage")
 	if proc.Find() != nil {

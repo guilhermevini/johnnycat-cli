@@ -7,8 +7,8 @@ import (
 	"syscall"
 )
 
-// execute substitui este processo pelo comando. Sinais, terminal e código de
-// saída passam a ser diretamente os do programa.
+// execute replaces this process with the command. Signals, terminal and exit
+// code become directly those of the program.
 func execute(argv, env []string) error {
 	path, err := exec.LookPath(argv[0])
 	if err != nil {

@@ -1,19 +1,19 @@
 #!/bin/sh
-# Instala o johnnycat em macOS e Linux.
+# Installs johnnycat on macOS and Linux.
 #
 #   (curl -Ls --tlsv1.2 --proto "=https" --retry 3 https://cli.johnnycat.net/install.sh || wget -t 3 -qO- https://cli.johnnycat.net/install.sh) | sh
 #
-# Variáveis opcionais:
-#   JOHNNYCAT_VERSION       versão a instalar, como 0.1.0 (padrão: a última)
-#   JOHNNYCAT_INSTALL_DIR   pasta de destino (padrão: /usr/local/bin, ou ~/.local/bin sem permissão)
-#   JOHNNYCAT_RELEASES_URL  de onde baixar (padrão: as Releases do GitHub)
+# Optional variables:
+#   JOHNNYCAT_VERSION       version to install, such as 0.1.0 (default: the latest)
+#   JOHNNYCAT_INSTALL_DIR   target folder (default: /usr/local/bin, or ~/.local/bin without permission)
+#   JOHNNYCAT_RELEASES_URL  where to download from (default: the GitHub Releases)
 #
-# O script confere a soma SHA-256 do que baixou e nunca chama sudo.
+# The script checks the SHA-256 sum of what it downloaded and never calls sudo.
 
 set -eu
 
-# Tudo fica dentro de main, chamada na última linha: um download cortado no
-# meio não executa um script pela metade.
+# Everything lives inside main, called on the last line: a download cut off
+# midway does not run half a script.
 main() {
 	repo="https://github.com/guilhermevini/johnnycat-cli"
 	base="${JOHNNYCAT_RELEASES_URL:-$repo/releases}"
@@ -21,18 +21,18 @@ main() {
 	case "$base" in
 	https://*) proto="=https" ;;
 	http://localhost:* | http://127.0.0.1:*) proto="=http" ;;
-	*) fail "JOHNNYCAT_RELEASES_URL precisa começar com https://" ;;
+	*) fail "JOHNNYCAT_RELEASES_URL must start with https://" ;;
 	esac
 
 	case "$(uname -s)" in
 	Darwin) os="darwin" ;;
 	Linux) os="linux" ;;
-	*) fail "sistema $(uname -s) não atendido; há binários para macOS e Linux (e um .zip para Windows em $repo/releases)" ;;
+	*) fail "system $(uname -s) is not supported; there are binaries for macOS and Linux (and a .zip for Windows at $repo/releases)" ;;
 	esac
 	case "$(uname -m)" in
 	x86_64 | amd64) arch="amd64" ;;
 	arm64 | aarch64) arch="arm64" ;;
-	*) fail "processador $(uname -m) não atendido; há binários para x86_64 e arm64" ;;
+	*) fail "processor $(uname -m) is not supported; there are binaries for x86_64 and arm64" ;;
 	esac
 
 	version="${JOHNNYCAT_VERSION:-}"
@@ -46,20 +46,20 @@ main() {
 	tmp="$(mktemp -d)"
 	trap 'rm -rf "$tmp"' EXIT INT TERM
 
-	say "Baixando $file..."
-	fetch "$from/$file" "$tmp/$file" || fail "não consegui baixar $from/$file"
-	fetch "$from/checksums.txt" "$tmp/checksums.txt" || fail "não consegui baixar $from/checksums.txt"
+	say "Downloading $file..."
+	fetch "$from/$file" "$tmp/$file" || fail "could not download $from/$file"
+	fetch "$from/checksums.txt" "$tmp/checksums.txt" || fail "could not download $from/checksums.txt"
 
 	want="$(awk -v f="$file" '$2 == f { print $1 }' "$tmp/checksums.txt")"
-	[ -n "$want" ] || fail "checksums.txt não tem a soma de $file"
+	[ -n "$want" ] || fail "checksums.txt does not have the sum for $file"
 	if command -v sha256sum >/dev/null 2>&1; then
 		got="$(sha256sum "$tmp/$file" | awk '{ print $1 }')"
 	elif command -v shasum >/dev/null 2>&1; then
 		got="$(shasum -a 256 "$tmp/$file" | awk '{ print $1 }')"
 	else
-		fail "preciso de sha256sum ou shasum para conferir o download"
+		fail "sha256sum or shasum is needed to check the download"
 	fi
-	[ "$got" = "$want" ] || fail "a soma SHA-256 de $file não confere; nada foi instalado"
+	[ "$got" = "$want" ] || fail "the SHA-256 sum of $file does not match; nothing was installed"
 
 	tar -xzf "$tmp/$file" -C "$tmp" johnnycat
 
@@ -71,19 +71,19 @@ main() {
 			dir="$HOME/.local/bin"
 		fi
 	fi
-	mkdir -p "$dir" || fail "não consegui criar $dir"
-	[ -w "$dir" ] || fail "sem permissão para escrever em $dir; defina JOHNNYCAT_INSTALL_DIR ou rode a linha com sudo sh"
+	mkdir -p "$dir" || fail "could not create $dir"
+	[ -w "$dir" ] || fail "no permission to write to $dir; set JOHNNYCAT_INSTALL_DIR or run the line with sudo sh"
 
-	# Copia e troca de uma vez, para não deixar um binário pela metade no lugar.
+	# Copies and swaps in one step, to avoid leaving a half-written binary in place.
 	cp "$tmp/johnnycat" "$dir/.johnnycat.new"
 	chmod 755 "$dir/.johnnycat.new"
 	mv -f "$dir/.johnnycat.new" "$dir/johnnycat"
 
-	say "johnnycat $("$dir/johnnycat" --version | awk '{ print $NF }') instalado em $dir/johnnycat"
+	say "johnnycat $("$dir/johnnycat" --version | awk '{ print $NF }') installed at $dir/johnnycat"
 	case ":$PATH:" in
-	*":$dir:"*) say "Comece com: johnnycat login" ;;
+	*":$dir:"*) say "Start with: johnnycat login" ;;
 	*)
-		say "Aviso: $dir não está no seu PATH. Acrescente ao arquivo do seu shell:"
+		say "Warning: $dir is not in your PATH. Add this to your shell file:"
 		say "  export PATH=\"$dir:\$PATH\""
 		;;
 	esac
@@ -92,11 +92,11 @@ main() {
 say() { printf '%s\n' "$*" >&2; }
 
 fail() {
-	say "erro: $*"
+	say "error: $*"
 	exit 1
 }
 
-# fetch URL ARQUIVO
+# fetch URL FILE
 fetch() {
 	rm -f "$2"
 	if command -v curl >/dev/null 2>&1; then
@@ -104,10 +104,10 @@ fetch() {
 	elif command -v wget >/dev/null 2>&1; then
 		wget -q -t 3 -O "$2" "$1" || return 1
 	else
-		fail "preciso de curl ou wget"
+		fail "curl or wget is needed"
 	fi
-	# Há versões do curl que, com --retry, saem com 0 depois de um 404:
-	# só vale como baixado o que chegou ao disco.
+	# Some curl versions, with --retry, exit with 0 after a 404:
+	# only what reached the disk counts as downloaded.
 	[ -s "$2" ]
 }
 

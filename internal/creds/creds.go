@@ -1,5 +1,5 @@
-// Package creds guarda o endereço da API e o token do login. O token vai para o
-// cofre do sistema; sem cofre disponível, para um arquivo legível só pelo dono.
+// Package creds stores the API address and the login token. The token goes to
+// the system keyring; with no keyring available, to a file readable only by its owner.
 package creds
 
 import (
@@ -16,7 +16,7 @@ const service = "johnnycat"
 
 type file struct {
 	Host   string            `json:"host,omitempty"`
-	Tokens map[string]string `json:"tokens,omitempty"` // só quando não há cofre
+	Tokens map[string]string `json:"tokens,omitempty"` // only when there is no keyring
 }
 
 func path() (string, error) {
@@ -54,8 +54,8 @@ func save(f file) error {
 	if err != nil {
 		return err
 	}
-	// Grava ao lado e renomeia, para nunca deixar um arquivo pela metade.
-	tmp, err := os.CreateTemp(filepath.Dir(p), ".config-*") // já nasce 0600
+	// Writes next to it and renames, to never leave a half-written file.
+	tmp, err := os.CreateTemp(filepath.Dir(p), ".config-*") // created as 0600
 	if err != nil {
 		return err
 	}
@@ -70,13 +70,13 @@ func save(f file) error {
 	return os.Rename(tmp.Name(), p)
 }
 
-// Host devolve o endereço do último login, ou vazio.
+// Host returns the address of the last login, or empty.
 func Host() string {
 	f, _ := load()
 	return f.Host
 }
 
-// Save guarda o login e informa se o token foi para o cofre do sistema.
+// Save stores the login and reports whether the token went to the system keyring.
 func Save(host, token string) (inKeyring bool, err error) {
 	f, err := load()
 	if err != nil {
@@ -109,7 +109,7 @@ func Delete(host string) error {
 			return lerr
 		}
 		if f.Tokens[host] == "" {
-			return err // está no cofre e não saiu
+			return err // it is in the keyring and was not removed
 		}
 	}
 	f, err := load()

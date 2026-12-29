@@ -1,4 +1,4 @@
-// Package cli define os comandos do johnnycat.
+// Package cli defines the johnnycat commands.
 package cli
 
 import (
@@ -26,7 +26,7 @@ import (
 	"github.com/guilhermevini/johnnycat-cli/internal/i18n"
 )
 
-// Preenchidos no build com -ldflags -X.
+// Filled in at build time with -ldflags -X.
 var (
 	Version     = "dev"
 	DefaultHost = "http://localhost:8080"
@@ -34,7 +34,7 @@ var (
 
 type exitCode int
 
-// tr tem os textos nos dois idiomas; o idioma em uso é escolhido em newRoot.
+// tr has the texts in both languages; the language in use is chosen in newRoot.
 var tr = &i18n.T
 
 func (e exitCode) Error() string { return tr.ExitCode.Sprintf(int(e)) }
@@ -44,10 +44,10 @@ type app struct {
 	in                 *bufio.Reader
 	out, err           io.Writer
 	json               bool
-	tty                func() bool // nil: pergunta ao sistema
+	tty                func() bool // nil: asks the system
 }
 
-// interactive diz se há uma pessoa no terminal para responder.
+// interactive tells whether there is a person at the terminal to answer.
 func (a *app) interactive() bool {
 	if a.tty != nil {
 		return a.tty()
@@ -89,8 +89,8 @@ func Main() int {
 	return 1
 }
 
-// newRoot escolhe o idioma antes de montar os comandos: as descrições já
-// nascem traduzidas.
+// newRoot chooses the language before building the commands: the descriptions
+// are created already translated.
 func newRoot(a *app) *cobra.Command {
 	i18n.Set(i18n.Detect())
 	root := &cobra.Command{
@@ -162,7 +162,7 @@ func (a *app) loginCmd() *cobra.Command {
 				if isAPI && ae.Code == "authorization_pending" {
 					continue
 				}
-				// Uma queda de rede não invalida o código: tenta até ele expirar.
+				// A network failure does not invalidate the code: keep trying until it expires.
 				if err != nil && !isAPI && ctx.Err() == nil && time.Now().Before(deadline) {
 					continue
 				}
@@ -335,7 +335,7 @@ func (a *app) setupCmd() *cobra.Command {
 	}
 }
 
-// choose mostra uma lista numerada; com um só item, responde sozinha.
+// choose shows a numbered list; with a single item, it answers by itself.
 func (a *app) choose(label string, items []string) (int, error) {
 	if len(items) == 0 {
 		return 0, tr.ChooseEmpty.Errorf(label)

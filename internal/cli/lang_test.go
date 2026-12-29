@@ -13,7 +13,7 @@ import (
 	"github.com/guilhermevini/johnnycat-cli/internal/creds"
 )
 
-// useLang deixa só a variável pedida decidir o idioma.
+// useLang lets only the requested variable decide the language.
 func useLang(t *testing.T, key, value string) {
 	t.Helper()
 	for _, k := range []string{"JOHNNYCAT_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
@@ -38,7 +38,7 @@ func TestEnglish(t *testing.T) {
 	if _, err := run(t, "", "secrets"); err == nil || !strings.Contains(err.Error(), "no project set; run `johnnycat setup`") {
 		t.Fatal(err)
 	}
-	if _, err := run(t, "", "setup", "-p", "api", "-e", "nada"); err == nil || err.Error() != `api has no environment "nada" (available: dev, prd)` {
+	if _, err := run(t, "", "setup", "-p", "api", "-e", "missing"); err == nil || err.Error() != `api has no environment "missing" (available: dev, prd)` {
 		t.Fatal(err)
 	}
 	if _, err := run(t, "", "setup", "-p", "api", "-e", "dev"); err != nil {
@@ -51,7 +51,7 @@ func TestEnglish(t *testing.T) {
 		t.Fatal(out, err)
 	}
 
-	// Sem terminal a recusa vem em inglês; no terminal a resposta é y, e não s.
+	// Without a terminal the refusal comes in English; at the terminal the answer is y, not s.
 	_, err = run(t, "", "secrets", "delete", "A")
 	if err == nil || err.Error() != "removing A from api/dev needs confirmation: run the command again with --yes" {
 		t.Fatal(err)
@@ -67,18 +67,18 @@ func TestEnglish(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Toda chamada pede o idioma à API, e o erro dela aparece como veio.
+	// Every call asks the API for the language, and its error is shown as it came.
 	if len(f.langs) == 0 || slices.ContainsFunc(f.langs, func(l string) bool { return l != "en" }) {
 		t.Fatal(f.langs)
 	}
 	t.Setenv("JOHNNYCAT_HOST", f.URL)
-	t.Setenv("JOHNNYCAT_TOKEN", "errado")
+	t.Setenv("JOHNNYCAT_TOKEN", "wrong")
 	if _, err := run(t, "", "whoami"); err == nil || err.Error() != "Entre na sua conta." {
 		t.Fatal(err)
 	}
 }
 
-func TestPortuguesEnviaAcceptLanguage(t *testing.T) {
+func TestPortugueseSendsAcceptLanguage(t *testing.T) {
 	f := setup(t, "dev")
 	if len(f.langs) == 0 || slices.ContainsFunc(f.langs, func(l string) bool { return l != "pt-BR" }) {
 		t.Fatal(f.langs)
@@ -94,7 +94,7 @@ func help(t *testing.T, args ...string) string {
 	return out
 }
 
-func TestHelpSegueOIdioma(t *testing.T) {
+func TestHelpFollowsLanguage(t *testing.T) {
 	newFake(t)
 	cases := []struct {
 		key, value string
@@ -112,18 +112,18 @@ func TestHelpSegueOIdioma(t *testing.T) {
 		out := help(t, "secrets", "set")
 		for _, w := range c.want {
 			if !strings.Contains(out, w) {
-				t.Errorf("%s=%q: faltou %q em:\n%s", c.key, c.value, w, out)
+				t.Errorf("%s=%q: missing %q in:\n%s", c.key, c.value, w, out)
 			}
 		}
 		for _, n := range c.not {
 			if strings.Contains(out, n) {
-				t.Errorf("%s=%q: não deveria ter %q em:\n%s", c.key, c.value, n, out)
+				t.Errorf("%s=%q: should not have %q in:\n%s", c.key, c.value, n, out)
 			}
 		}
 	}
 }
 
-// surface lista o que não pode mudar com o idioma: comandos e flags.
+// surface lists what must not change with the language: commands and flags.
 func surface(t *testing.T) (names []string) {
 	t.Helper()
 	root := newRoot(&app{in: bufio.NewReader(strings.NewReader("")), out: io.Discard, err: io.Discard})
@@ -143,7 +143,7 @@ func surface(t *testing.T) (names []string) {
 	return names
 }
 
-func TestComandosEFlagsIguaisNosDoisIdiomas(t *testing.T) {
+func TestCommandsAndFlagsSameInBothLanguages(t *testing.T) {
 	newFake(t)
 	useLang(t, "JOHNNYCAT_LANG", "pt")
 	pt := surface(t)
@@ -152,12 +152,12 @@ func TestComandosEFlagsIguaisNosDoisIdiomas(t *testing.T) {
 	if len(pt) < 12 || !slices.Equal(pt, en) {
 		t.Fatalf("pt %v\nen %v", pt, en)
 	}
-	// Nenhuma descrição fica no outro idioma.
+	// No description stays in the other language.
 	for _, cmd := range [][]string{{}, {"login"}, {"logout"}, {"whoami"}, {"projects"}, {"setup"}, {"run"}, {"secrets"}, {"secrets", "get"}, {"secrets", "set"}, {"secrets", "delete"}, {"secrets", "import"}, {"secrets", "download"}} {
 		out := help(t, cmd...)
 		for _, w := range []string{"ambiente", "Grava", "Lista", "Mostra", "arquivo", "projeto", "não", "saída", "NOME", "valor", "painel", "navegador"} {
 			if strings.Contains(out, w) {
-				t.Errorf("johnnycat %s --help em inglês tem %q:\n%s", strings.Join(cmd, " "), w, out)
+				t.Errorf("johnnycat %s --help in English has %q:\n%s", strings.Join(cmd, " "), w, out)
 			}
 		}
 	}

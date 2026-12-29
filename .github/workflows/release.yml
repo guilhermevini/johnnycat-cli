@@ -8,13 +8,13 @@ jobs:
   release:
     runs-on: ubuntu-latest
     permissions:
-      contents: write # só para criar a Release
+      contents: write # only to create the Release
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v5
         with: { go-version-file: go.mod }
       - run: go vet ./... && go test -race ./...
-      - name: Compila
+      - name: Build
         env:
           CGO_ENABLED: "0"
           PKG: github.com/guilhermevini/johnnycat-cli/internal/cli
@@ -39,7 +39,7 @@ jobs:
             fi
           done
           (cd dist && sha256sum johnnycat_* > checksums.txt && cat checksums.txt)
-      - name: Publica
+      - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/* install.sh --verify-tag --generate-notes --title "$GITHUB_REF_NAME"

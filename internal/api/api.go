@@ -1,4 +1,4 @@
-// Package api é o cliente HTTP da API do johnnycat.
+// Package api is the HTTP client for the johnnycat API.
 package api
 
 import (
@@ -22,7 +22,7 @@ type Client struct {
 	http      *http.Client
 }
 
-// Error é a resposta de erro da API.
+// Error is the error response from the API.
 type Error struct {
 	Status  int    `json:"-"`
 	Code    string `json:"code"`
@@ -31,7 +31,7 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Message }
 
-// New recusa HTTP sem TLS fora da própria máquina: token e secrets iriam em claro.
+// New refuses HTTP without TLS outside the local machine: token and secrets would travel in the clear.
 func New(host, token, version string) (*Client, error) {
 	host = strings.TrimRight(host, "/")
 	u, err := url.Parse(host)
@@ -43,7 +43,7 @@ func New(host, token, version string) (*Client, error) {
 	}
 	return &Client{Host: host, Token: token, UserAgent: "johnnycat-cli/" + version, http: &http.Client{
 		Timeout: 30 * time.Second,
-		// A API não redireciona. Seguir um redirect poderia levar o token a outro lugar.
+		// The API does not redirect. Following a redirect could take the token somewhere else.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}, nil
 }
@@ -62,7 +62,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		return err
 	}
 	req.Header.Set("User-Agent", c.UserAgent)
-	// A API escreve as mensagens de erro neste idioma.
+	// The API writes its error messages in this language.
 	req.Header.Set("Accept-Language", i18n.Current().Tag())
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -97,7 +97,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 }
 
 type Me struct {
-	Type        string `json:"type"` // user ou service
+	Type        string `json:"type"` // user or service
 	Name        string `json:"name"`
 	Email       string `json:"email,omitempty"`
 	ProjectID   string `json:"project_id,omitempty"`
@@ -147,8 +147,8 @@ func (c *Client) Projects(ctx context.Context) ([]Project, error) {
 	return out.Projects, err
 }
 
-// Env aponta para um ambiente de um projeto.
-// Project é o nome do projeto, quando já se sabe; serve só para mensagens.
+// Env points to an environment of a project.
+// Project is the project name, when already known; it is used only in messages.
 type Env struct{ ProjectID, Name, Project string }
 
 func (e Env) path() string {

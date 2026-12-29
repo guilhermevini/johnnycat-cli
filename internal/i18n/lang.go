@@ -1,4 +1,4 @@
-// Package i18n escolhe o idioma do CLI e guarda os textos em português e inglês.
+// Package i18n chooses the CLI language and holds the texts in Portuguese and English.
 package i18n
 
 import (
@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Lang é um dos dois idiomas do CLI.
+// Lang is one of the two CLI languages.
 type Lang string
 
 const (
@@ -16,10 +16,10 @@ const (
 	EN Lang = "en"
 )
 
-// Sem escolha, o CLI fala inglês.
+// With no choice made, the CLI speaks English.
 var current = EN
 
-// Set troca o idioma de todos os textos. Qualquer valor que não seja PT vira EN.
+// Set changes the language of all texts. Any value other than PT becomes EN.
 func Set(l Lang) {
 	if l != PT {
 		l = EN
@@ -29,7 +29,7 @@ func Set(l Lang) {
 
 func Current() Lang { return current }
 
-// Tag é o valor enviado à API em Accept-Language.
+// Tag is the value sent to the API in Accept-Language.
 func (l Lang) Tag() string {
 	if l == PT {
 		return "pt-BR"
@@ -37,11 +37,11 @@ func (l Lang) Tag() string {
 	return "en"
 }
 
-// Parse lê um idioma como `pt`, `pt-BR`, `pt_BR.UTF-8` ou `en-US`.
-// O que não for português, inclusive `C`, `POSIX` e vazio, é inglês.
+// Parse reads a language such as `pt`, `pt-BR`, `pt_BR.UTF-8` or `en-US`.
+// Anything that is not Portuguese, including `C`, `POSIX` and empty, is English.
 func Parse(s string) Lang {
 	s = strings.ToLower(strings.TrimSpace(s))
-	if strings.HasPrefix(s, "portuguese") { // nome de locale do Windows
+	if strings.HasPrefix(s, "portuguese") { // Windows locale name
 		return PT
 	}
 	if rest, ok := strings.CutPrefix(s, "pt"); ok && (rest == "" || rest[0] < 'a' || rest[0] > 'z') {
@@ -50,12 +50,12 @@ func Parse(s string) Lang {
 	return EN
 }
 
-// Detect usa JOHNNYCAT_LANG e, sem ela, o idioma do sistema.
+// Detect uses JOHNNYCAT_LANG and, without it, the system language.
 func Detect() Lang { return detect(os.Getenv, systemLocale) }
 
 func detect(getenv func(string) string, system func() string) Lang {
-	// A primeira variável definida decide, como no POSIX: LC_ALL=C com
-	// LANG=pt_BR é inglês.
+	// The first variable that is set decides, as in POSIX: LC_ALL=C with
+	// LANG=pt_BR is English.
 	for _, k := range []string{"JOHNNYCAT_LANG", "LC_ALL", "LC_MESSAGES", "LANG"} {
 		if v := strings.TrimSpace(getenv(k)); v != "" {
 			return Parse(v)
@@ -64,11 +64,11 @@ func detect(getenv func(string) string, system func() string) Lang {
 	return Parse(system())
 }
 
-// Msg é um texto nos dois idiomas. Os verbos de formatação precisam ser os
-// mesmos, na mesma ordem: os argumentos são passados por posição.
+// Msg is a text in both languages. The formatting verbs must be the same, in
+// the same order: the arguments are passed by position.
 type Msg struct{ PT, EN string }
 
-// String devolve o texto no idioma em uso.
+// String returns the text in the language in use.
 func (m Msg) String() string {
 	if current == PT {
 		return m.PT
@@ -78,7 +78,7 @@ func (m Msg) String() string {
 
 func (m Msg) Sprintf(args ...any) string { return fmt.Sprintf(m.String(), args...) }
 
-// Errorf aceita %w, como fmt.Errorf.
+// Errorf accepts %w, like fmt.Errorf.
 func (m Msg) Errorf(args ...any) error {
 	if len(args) == 0 {
 		return errors.New(m.String())

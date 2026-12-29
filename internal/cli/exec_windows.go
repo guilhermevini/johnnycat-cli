@@ -10,7 +10,7 @@ import (
 func execute(argv, env []string) error {
 	c := exec.Command(argv[0], argv[1:]...)
 	c.Env, c.Stdin, c.Stdout, c.Stderr = env, os.Stdin, os.Stdout, os.Stderr
-	signal.Ignore(os.Interrupt) // o Ctrl+C chega ao filho pelo console
+	signal.Ignore(os.Interrupt) // Ctrl+C reaches the child through the console
 	err := c.Run()
 	var ee *exec.ExitError
 	if errors.As(err, &ee) {

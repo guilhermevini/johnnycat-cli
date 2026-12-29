@@ -15,8 +15,8 @@ import (
 
 const projectFile = ".johnnycat.yaml"
 
-// O arquivo nunca define o endereço da API: um repositório malicioso poderia
-// usá-lo para receber o seu token.
+// The file never sets the API address: a malicious repository could use it to
+// receive your token.
 type projectConfig struct {
 	Project     string `yaml:"project"`
 	Environment string `yaml:"environment"`
@@ -31,7 +31,7 @@ func writeProject(p api.Project, env string) error {
 	return os.WriteFile(projectFile, append([]byte(head), b...), 0o644)
 }
 
-// readProject procura o arquivo na pasta atual e nas de cima.
+// readProject looks for the file in the current folder and in the ones above it.
 func readProject() (c projectConfig, err error) {
 	dir, err := os.Getwd()
 	if err != nil {
@@ -76,8 +76,8 @@ func findProject(ps []api.Project, ref string) (api.Project, error) {
 	return api.Project{}, tr.ProjectAmbiguous.Errorf(ref)
 }
 
-// target decide em qual ambiente trabalhar: flags, variáveis, .johnnycat.yaml.
-// Um service token já determina o seu, e pedir outro é erro.
+// target decides which environment to work on: flags, variables, .johnnycat.yaml.
+// A service token already determines its own, and asking for another is an error.
 func (a *app) target(ctx context.Context, c *api.Client) (api.Env, error) {
 	project := first(a.project, os.Getenv("JOHNNYCAT_PROJECT"))
 	env := first(a.env, os.Getenv("JOHNNYCAT_ENV"))
