@@ -15,8 +15,16 @@ import (
 const service = "johnnycat"
 
 type file struct {
-	Host   string            `json:"host,omitempty"`
-	Tokens map[string]string `json:"tokens,omitempty"` // only when there is no keyring
+	Host    string            `json:"host,omitempty"`
+	Tokens  map[string]string `json:"tokens,omitempty"`  // only when there is no keyring
+	Folders map[string]folder `json:"folders,omitempty"` // service tokens stored for a folder
+}
+
+// A folder entry says that the folder has a service token and which address it
+// belongs to. The token itself is here only when there is no keyring.
+type folder struct {
+	Host  string `json:"host"`
+	Token string `json:"token,omitempty"`
 }
 
 func path() (string, error) {
@@ -120,5 +128,61 @@ func Delete(host string) error {
 		return nil
 	}
 	delete(f.Tokens, host)
+	return save(f)
+}
+
+func folderKey(dir string) string { return "folder:" + dir }
+
+// SaveFolder stores a service token for a folder and reports whether it went to the system keyring.
+func SaveFolder(dir, host, token string) (inKeyring bool, err error) {
+	f, err := load()
+	if err != nil {
+		return false, err
+	}
+	if f.Folders == nil {
+		f.Folders = map[string]folder{}
+	}
+	entry := folder{Host: host}
+	inKeyring = keyring.Set(service, folderKey(dir), token) == nil
+	if !inKeyring {
+		entry.Token = token
+	}
+	f.Folders[dir] = entry
+	return inKeyring, save(f)
+}
+
+// Folder looks for a stored service token in dir and in the folders above it.
+func Folder(dir string) (found, host, token string) {
+	f, err := load()
+	if err != nil || len(f.Folders) == 0 {
+		return "", "", ""
+	}
+	for {
+		if entry, ok := f.Folders[dir]; ok {
+			token = entry.Token
+			if token == "" {
+				token, _ = keyring.Get(service, folderKey(dir))
+			}
+			return dir, entry.Host, token
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return "", "", ""
+		}
+		dir = up
+	}
+}
+
+// DeleteFolder forgets the token stored for exactly that folder.
+func DeleteFolder(dir string) error {
+	f, err := load()
+	if err != nil {
+		return err
+	}
+	if _, ok := f.Folders[dir]; !ok {
+		return nil
+	}
+	keyring.Delete(service, folderKey(dir)) // absent when the token was in the file
+	delete(f.Folders, dir)
 	return save(f)
 }

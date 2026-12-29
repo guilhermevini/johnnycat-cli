@@ -9,12 +9,16 @@ package i18n
 var T = struct {
 	// General
 	ErrorLine, ExitCode, HintLogin, HintNotFound, NotSignedIn, Cancelled Msg
+	HintFolderToken                                                      Msg
 	RootShort, FlagHost, FlagProject, FlagEnv, FlagJSON                  Msg
 
 	// login, logout, whoami
 	LoginShort, LoginApprove, LoginCancelled, LoginNoKeyring, LoginDone Msg
 	LogoutShort, LogoutNotSignedIn, LogoutNotRevoked, LogoutDone        Msg
-	WhoamiShort, WhoamiService                                          Msg
+	WhoamiShort, WhoamiService, WhoamiFromEnv, WhoamiFromFolder         Msg
+	LogoutFolder                                                        Msg
+	FlagSetupToken, TokenPrompt, TokenEmpty, TokenNotService            Msg
+	TokenStored                                                         Msg
 
 	// projects, setup
 	ProjectsShort, ColProject, ColWorkspace, ColEnvironments   Msg
@@ -71,6 +75,42 @@ var T = struct {
 	ExitCode: Msg{
 		PT: "código de saída %d",
 		EN: "exit code %d",
+	},
+	HintFolderToken: Msg{
+		PT: "O token guardado para esta pasta foi recusado. Guarde outro com `johnnycat setup --token`.",
+		EN: "The token stored for this folder was refused. Store another one with `johnnycat setup --token`.",
+	},
+	WhoamiFromEnv: Msg{
+		PT: "Token: variável JOHNNYCAT_TOKEN.",
+		EN: "Token: JOHNNYCAT_TOKEN variable.",
+	},
+	WhoamiFromFolder: Msg{
+		PT: "Token: guardado para a pasta %s.",
+		EN: "Token: stored for the folder %s.",
+	},
+	LogoutFolder: Msg{
+		PT: "Token da pasta %s removido desta máquina. Ele continua valendo até ser revogado no painel.",
+		EN: "Token for the folder %s removed from this machine. It stays valid until it is revoked in the dashboard.",
+	},
+	FlagSetupToken: Msg{
+		PT: "guarda um service token para esta pasta; o valor é pedido sem aparecer na tela, ou lido da entrada padrão",
+		EN: "store a service token for this folder; the value is asked for without showing it, or read from standard input",
+	},
+	TokenPrompt: Msg{
+		PT: "Service token: ",
+		EN: "Service token: ",
+	},
+	TokenEmpty: Msg{
+		PT: "nenhum token informado; passe o valor pela entrada padrão, nunca como argumento",
+		EN: "no token given; pass the value through standard input, never as an argument",
+	},
+	TokenNotService: Msg{
+		PT: "esse token é de login de pessoa; para a sua conta use `johnnycat login`. Aqui vai um service token, criado no painel",
+		EN: "that token belongs to a person's login; for your account use `johnnycat login`. This takes a service token, created in the dashboard",
+	},
+	TokenStored: Msg{
+		PT: "Service token %q guardado para a pasta %s. Nesta pasta, `johnnycat run` funciona sem JOHNNYCAT_TOKEN.",
+		EN: "Service token %q stored for the folder %s. In this folder, `johnnycat run` works without JOHNNYCAT_TOKEN.",
 	},
 	HintLogin: Msg{
 		PT: "Rode `johnnycat login`.",
@@ -175,8 +215,24 @@ var T = struct {
 		EN: "Link this folder to a project and environment",
 	},
 	SetupLong: Msg{
-		PT: "Grava %s na pasta atual. O arquivo não tem secrets e pode ir para o Git.",
-		EN: "Writes %s to the current folder. The file has no secrets and can go into Git.",
+		PT: `Grava %s na pasta atual. O arquivo não tem secrets e pode ir para o Git.
+
+Em um servidor, --token guarda um service token para esta pasta: daí em diante os comandos rodados nela
+funcionam sem JOHNNYCAT_TOKEN. O token fica no cofre do sistema ou, sem cofre, em um arquivo que só o seu
+usuário lê; nunca no arquivo da pasta. Passe o valor pela entrada padrão, nunca como argumento:
+
+  johnnycat setup --token < /caminho/do/token
+
+A variável JOHNNYCAT_TOKEN, quando existe, vale mais que o token guardado. ` + "`johnnycat logout`" + ` nessa pasta o remove.`,
+		EN: `Writes %s to the current folder. The file has no secrets and can go into Git.
+
+On a server, --token stores a service token for this folder: from then on the commands run in it work
+without JOHNNYCAT_TOKEN. The token goes to the system keychain or, with none, to a file that only your
+user can read; never to the folder's file. Pass the value through standard input, never as an argument:
+
+  johnnycat setup --token < /path/to/token
+
+The JOHNNYCAT_TOKEN variable, when set, wins over the stored token. ` + "`johnnycat logout`" + ` in that folder removes it.`,
 	},
 	SetupNoProjects: Msg{
 		PT: "nenhum projeto ainda; crie um no painel: %s",
@@ -288,8 +344,8 @@ var T = struct {
 		EN: "more than one workspace has the project %q; use the id shown by `johnnycat projects`",
 	},
 	TokenScope: Msg{
-		PT: "o token em JOHNNYCAT_TOKEN só vale para %s/%s",
-		EN: "the token in JOHNNYCAT_TOKEN is only valid for %s/%s",
+		PT: "o service token em uso só vale para %s/%s",
+		EN: "the service token in use is only valid for %s/%s",
 	},
 	NoProject: Msg{
 		PT: "nenhum projeto definido; rode `johnnycat setup` ou informe --project e --env",

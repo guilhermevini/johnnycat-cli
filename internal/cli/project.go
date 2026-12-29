@@ -81,7 +81,7 @@ func findProject(ps []api.Project, ref string) (api.Project, error) {
 func (a *app) target(ctx context.Context, c *api.Client) (api.Env, error) {
 	project := first(a.project, os.Getenv("JOHNNYCAT_PROJECT"))
 	env := first(a.env, os.Getenv("JOHNNYCAT_ENV"))
-	if os.Getenv("JOHNNYCAT_TOKEN") != "" {
+	if a.source != "login" {
 		me, err := c.Me(ctx)
 		if err != nil {
 			return api.Env{}, err

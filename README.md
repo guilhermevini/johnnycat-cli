@@ -50,6 +50,7 @@ johnnycat init --from appsettings.json --yes --json
 | `secrets delete NAME...` | removes, after confirming |
 | `init [--from FILE]` | links the folder, imports `.env`, fixes `.gitignore` |
 | `setup` | only links the folder to a project and environment |
+| `setup --token` | stores a service token for the folder, on a server |
 | `secrets import FILE` | sets everything from a `.env` or JSON file |
 | `secrets download -f env\|docker\|json\|yaml` | exports |
 | `secrets diff [ENV] OTHER` | compares two environments, without values |
@@ -194,6 +195,30 @@ Create a service token in the dashboard and set `JOHNNYCAT_TOKEN`. It already de
 JOHNNYCAT_HOST=https://your-server JOHNNYCAT_TOKEN=jcs_... johnnycat run -- ./deploy.sh
 ```
 
+### A server that keeps the token
+
+On a VPS, instead of leaving the token in a shell profile, store it once for the application's folder. The value is asked for without showing it, or read from standard input; it is never an argument, which would show in `ps` and in the shell history:
+
+```sh
+cd /srv/app
+johnnycat setup --token            # asks for the token
+johnnycat setup --token < token    # or reads it from a file or a pipe
+johnnycat run -- docker compose up -d
+```
+
+From then on, commands run in that folder (and in the ones inside it) work without `JOHNNYCAT_TOKEN`. The token goes to the system keyring or, on a server without one, to a file that only your user can read, and the CLI warns you. It never goes to `.johnnycat.yaml`. `JOHNNYCAT_TOKEN`, when set, wins over the stored token, and the stored token is only sent to the address it was stored for. `johnnycat whoami` says where the token in use came from. `johnnycat logout` in that folder removes it from the machine; revoking it is done in the dashboard.
+
+With systemd, the token can also come from a file that only root reads:
+
+```ini
+[Service]
+WorkingDirectory=/srv/app
+EnvironmentFile=/etc/johnnycat/app.env
+ExecStart=/usr/local/bin/johnnycat run -- docker compose up
+```
+
+`/etc/johnnycat/app.env` holds a single line, `JOHNNYCAT_TOKEN=jcs_...`, with owner root and mode 600.
+
 ## Configuration
 
 The order is flag, environment variable, file.
@@ -203,7 +228,7 @@ The order is flag, environment variable, file.
 | `--host` | `JOHNNYCAT_HOST` | API address; after login, it is remembered |
 | `-p, --project` | `JOHNNYCAT_PROJECT` | name or id |
 | `-e, --env` | `JOHNNYCAT_ENV` | environment |
-| | `JOHNNYCAT_TOKEN` | token, in place of the login |
+| | `JOHNNYCAT_TOKEN` | token, in place of the stored service token and of the login |
 | | `JOHNNYCAT_LANG` | language of the texts: `pt` or `en` |
 
 The login token is kept in the system keyring (Keychain, Credential Manager or Secret Service). Without a keyring, it goes to a file that only your user can read, and the CLI warns you. HTTP without TLS is only accepted on localhost.

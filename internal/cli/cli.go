@@ -47,6 +47,20 @@ type app struct {
 	out, err           io.Writer
 	json               bool
 	tty                func() bool // nil: asks the system
+	source             string      // where the token in use came from: env, folder or login
+}
+
+// here is the current folder with links resolved, so that the same folder is
+// always found whatever path led to it.
+func here() string {
+	dir, err := os.Getwd()
+	if err != nil {
+		return ""
+	}
+	if real, err := filepath.EvalSymlinks(dir); err == nil {
+		return real
+	}
+	return dir
 }
 
 // interactive tells whether there is a person at the terminal to answer.
@@ -72,7 +86,8 @@ func (a *app) printJSON(v any) error {
 func Main() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	err := newRoot(&app{in: bufio.NewReader(os.Stdin), out: os.Stdout, err: os.Stderr}).ExecuteContext(ctx)
+	a := &app{in: bufio.NewReader(os.Stdin), out: os.Stdout, err: os.Stderr}
+	err := newRoot(a).ExecuteContext(ctx)
 	if err == nil {
 		return 0
 	}
@@ -82,8 +97,14 @@ func Main() int {
 	}
 	fmt.Fprintln(os.Stderr, tr.ErrorLine.Sprintf(err))
 	var ae *api.Error
-	if errors.As(err, &ae) && ae.Status == 401 && os.Getenv("JOHNNYCAT_TOKEN") == "" {
-		fmt.Fprintln(os.Stderr, tr.HintLogin)
+	if errors.As(err, &ae) && ae.Status == 401 {
+		switch a.source {
+		case "folder":
+			fmt.Fprintln(os.Stderr, tr.HintFolderToken)
+		case "env":
+		default:
+			fmt.Fprintln(os.Stderr, tr.HintLogin)
+		}
 	}
 	if ae != nil && ae.Code == "not_found" {
 		fmt.Fprintln(os.Stderr, tr.HintNotFound)
@@ -119,15 +140,28 @@ func first(vs ...string) string {
 }
 
 func (a *app) hostname() string {
-	return strings.TrimRight(first(a.host, os.Getenv("JOHNNYCAT_HOST"), creds.Host(), DefaultHost), "/")
+	_, folderHost, _ := creds.Folder(here())
+	return strings.TrimRight(first(a.host, os.Getenv("JOHNNYCAT_HOST"), folderHost, creds.Host(), DefaultHost), "/")
 }
 
+// client chooses the token: the variable, then the service token stored for
+// this folder, then the login. A stored token is only ever sent to the address
+// it was stored for.
 func (a *app) client() (*api.Client, error) {
 	host := a.hostname()
-	token := first(os.Getenv("JOHNNYCAT_TOKEN"), creds.Token(host))
+	token, source := os.Getenv("JOHNNYCAT_TOKEN"), "env"
+	if token == "" {
+		if _, folderHost, t := creds.Folder(here()); t != "" && strings.TrimRight(folderHost, "/") == host {
+			token, source = t, "folder"
+		}
+	}
+	if token == "" {
+		token, source = creds.Token(host), "login"
+	}
 	if token == "" {
 		return nil, tr.NotSignedIn.Errorf(host)
 	}
+	a.source = source
 	return api.New(host, token, Version)
 }
 
@@ -209,10 +243,21 @@ func (a *app) logoutCmd() *cobra.Command {
 	return &cobra.Command{
 		Use: "logout", Short: tr.LogoutShort.String(), Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// A service token stored for this folder goes first. It is not revoked:
+			// that is done in the dashboard, by who created it.
+			dir, _, _ := creds.Folder(here())
+			if dir != "" {
+				if err := creds.DeleteFolder(dir); err != nil {
+					return err
+				}
+				fmt.Fprintln(a.err, tr.LogoutFolder.Sprintf(dir))
+			}
 			host := a.hostname()
 			token := creds.Token(host)
 			if token == "" {
-				fmt.Fprintln(a.err, tr.LogoutNotSignedIn)
+				if dir == "" {
+					fmt.Fprintln(a.err, tr.LogoutNotSignedIn)
+				}
 				return nil
 			}
 			c, err := api.New(host, token, Version)
@@ -248,9 +293,19 @@ func (a *app) whoamiCmd() *cobra.Command {
 			if a.json {
 				return a.printJSON(struct {
 					api.Me
-					Host string `json:"host"`
-				}{me, c.Host})
+					Host        string `json:"host"`
+					TokenSource string `json:"token_source"`
+				}{me, c.Host, a.source})
 			}
+			defer func() {
+				switch a.source {
+				case "env":
+					fmt.Fprintln(a.err, tr.WhoamiFromEnv)
+				case "folder":
+					dir, _, _ := creds.Folder(here())
+					fmt.Fprintln(a.err, tr.WhoamiFromFolder.Sprintf(dir))
+				}
+			}()
 			if me.Type == "service" {
 				fmt.Fprint(a.out, tr.WhoamiService.Sprintf(me.Name, me.Project, me.Environment, c.Host))
 			} else {
@@ -286,11 +341,15 @@ func (a *app) projectsCmd() *cobra.Command {
 }
 
 func (a *app) setupCmd() *cobra.Command {
-	return &cobra.Command{
+	var withToken bool
+	cmd := &cobra.Command{
 		Use: "setup", Short: tr.SetupShort.String(),
 		Long: tr.SetupLong.Sprintf(projectFile),
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if withToken {
+				return a.setupToken(cmd.Context())
+			}
 			c, err := a.client()
 			if err != nil {
 				return err
@@ -306,6 +365,64 @@ func (a *app) setupCmd() *cobra.Command {
 			return a.link(p, env)
 		},
 	}
+	cmd.Flags().BoolVar(&withToken, "token", false, tr.FlagSetupToken.String())
+	return cmd
+}
+
+// setupToken stores a service token for this folder, so that a server does not
+// depend on an environment variable. The token is read without being shown, or
+// from standard input: as an argument it would be in `ps` and in the shell history.
+func (a *app) setupToken(ctx context.Context) error {
+	var token string
+	if a.interactive() {
+		fmt.Fprint(a.err, tr.TokenPrompt)
+		b, err := term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(a.err)
+		if err != nil {
+			return err
+		}
+		token = string(b)
+	} else {
+		b, err := io.ReadAll(a.in)
+		if err != nil {
+			return err
+		}
+		token = string(b)
+	}
+	if token = strings.TrimSpace(token); token == "" {
+		return tr.TokenEmpty.Errorf()
+	}
+	host := strings.TrimRight(first(a.host, os.Getenv("JOHNNYCAT_HOST"), creds.Host(), DefaultHost), "/")
+	c, err := api.New(host, token, Version)
+	if err != nil {
+		return err
+	}
+	a.source = "env" // a refusal here is about the token just typed, not about a login
+	me, err := c.Me(ctx)
+	if err != nil {
+		return err
+	}
+	if me.Type != "service" {
+		return tr.TokenNotService.Errorf()
+	}
+	project := first(a.project, os.Getenv("JOHNNYCAT_PROJECT"))
+	env := first(a.env, os.Getenv("JOHNNYCAT_ENV"))
+	if (project != "" && project != me.Project && project != me.ProjectID) || (env != "" && env != me.Environment) {
+		return tr.TokenScope.Errorf(me.Project, me.Environment)
+	}
+	dir := here()
+	inKeyring, err := creds.SaveFolder(dir, host, token)
+	if err != nil {
+		return err
+	}
+	if err := a.link(api.Project{ID: me.ProjectID, Slug: me.Project}, me.Environment); err != nil {
+		return err
+	}
+	fmt.Fprintln(a.err, tr.TokenStored.Sprintf(me.Name, dir))
+	if !inKeyring {
+		fmt.Fprintln(a.err, tr.LoginNoKeyring)
+	}
+	return nil
 }
 
 // pick takes the project and the environment from the flags, or asks.

@@ -144,6 +144,14 @@ johnnycat run -- docker compose up -d
 johnnycat secrets download --format docker -o /run/app.env   # when a file is needed
 ```
 
+On a server where the person wants the token to stay, it can be stored for the application's folder instead of living in a shell profile:
+
+```sh
+johnnycat setup --token < /path/to/token-file
+```
+
+After that, commands in that folder work without `JOHNNYCAT_TOKEN`, and `johnnycat whoami --json` shows `"token_source": "folder"`. The person provides the token file or types the value at the prompt. Never put the token on the command line, in `echo`, or in a file inside the repository, and never read the token file yourself.
+
 You do not create the service token: that is done in the dashboard. Never write the token in a repository file or in the pipeline YAML.
 
 ## Errors
