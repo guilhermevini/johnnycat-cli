@@ -1,0 +1,45 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # só para criar a Release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: go vet ./... && go test -race ./...
+      - name: Compila
+        env:
+          CGO_ENABLED: "0"
+          PKG: github.com/guilhermevini/johnnycat-cli/internal/cli
+          HOST: https://app.johnnycat.net
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME#v}"
+          mkdir dist
+          for target in darwin/amd64 darwin/arm64 linux/amd64 linux/arm64 windows/amd64; do
+            os="${target%/*}" arch="${target#*/}"
+            dir="$(mktemp -d)"
+            bin=johnnycat
+            [ "$os" = windows ] && bin=johnnycat.exe
+            GOOS="$os" GOARCH="$arch" go build -trimpath \
+              -ldflags "-s -w -X $PKG.Version=$version -X $PKG.DefaultHost=$HOST" \
+              -o "$dir/$bin" .
+            cp LICENSE README.md "$dir/"
+            if [ "$os" = windows ]; then
+              (cd "$dir" && zip -q "$GITHUB_WORKSPACE/dist/johnnycat_${os}_${arch}.zip" "$bin" LICENSE README.md)
+            else
+              tar -czf "dist/johnnycat_${os}_${arch}.tar.gz" -C "$dir" "$bin" LICENSE README.md
+            fi
+          done
+          (cd dist && sha256sum johnnycat_* > checksums.txt && cat checksums.txt)
+      - name: Publica
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* install.sh --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
