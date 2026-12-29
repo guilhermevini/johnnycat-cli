@@ -96,10 +96,10 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 type Me struct {
 	Type        string `json:"type"` // user ou service
 	Name        string `json:"name"`
-	Email       string `json:"email"`
-	ProjectID   string `json:"project_id"`
-	Project     string `json:"project"`
-	Environment string `json:"environment"`
+	Email       string `json:"email,omitempty"`
+	ProjectID   string `json:"project_id,omitempty"`
+	Project     string `json:"project,omitempty"`
+	Environment string `json:"environment,omitempty"`
 }
 
 func (c *Client) Me(ctx context.Context) (m Me, err error) {
@@ -145,7 +145,8 @@ func (c *Client) Projects(ctx context.Context) ([]Project, error) {
 }
 
 // Env aponta para um ambiente de um projeto.
-type Env struct{ ProjectID, Name string }
+// Project é o nome do projeto, quando já se sabe; serve só para mensagens.
+type Env struct{ ProjectID, Name, Project string }
 
 func (e Env) path() string {
 	return "/projects/" + url.PathEscape(e.ProjectID) + "/environments/" + url.PathEscape(e.Name) + "/secrets"

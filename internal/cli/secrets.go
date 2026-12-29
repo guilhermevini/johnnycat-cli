@@ -16,6 +16,7 @@ import (
 	"golang.org/x/term"
 	"gopkg.in/yaml.v3"
 
+	"github.com/guilhermevini/johnnycat-cli/internal/api"
 	"github.com/guilhermevini/johnnycat-cli/internal/dotenv"
 )
 
@@ -38,6 +39,17 @@ func (a *app) secretsCmd() *cobra.Command {
 		if err != nil {
 			return err
 		}
+		if a.json {
+			list := make([]map[string]any, 0, len(ss))
+			for _, s := range ss {
+				m := map[string]any{"name": s.Name, "version": s.Version, "updated_by": s.UpdatedBy, "updated_at": s.UpdatedAt}
+				if show {
+					m["value"] = s.Value
+				}
+				list = append(list, m)
+			}
+			return a.printJSON(map[string]any{"project_id": t.ProjectID, "environment": t.Name, "secrets": list})
+		}
 		head := []string{"NOME", "VERSÃO", "ALTERADO POR", "EM"}
 		if show {
 			head = slices.Insert(head, 1, "VALOR")
@@ -55,6 +67,7 @@ func (a *app) secretsCmd() *cobra.Command {
 	}
 	root := &cobra.Command{Use: "secrets", Short: "Lista e altera secrets", Args: cobra.NoArgs, RunE: list}
 	root.Flags().BoolVar(&show, "show", false, "mostra os valores")
+	a.jsonFlag(root)
 	root.AddCommand(a.getCmd(), a.setCmd(), a.deleteCmd(), a.importCmd(), a.downloadCmd())
 	return root
 }
@@ -78,9 +91,10 @@ func (a *app) getCmd() *cobra.Command {
 }
 
 func (a *app) setCmd() *cobra.Command {
-	return &cobra.Command{
+	var yes bool
+	cmd := &cobra.Command{
 		Use: "set NOME | NOME=valor...", Short: "Grava um ou mais secrets",
-		Long:    "Com só o NOME, o valor é pedido sem aparecer na tela, ou lido da entrada padrão.\nPrefira essa forma: NOME=valor fica no histórico do shell.",
+		Long:    "Com só o NOME, o valor é pedido sem aparecer na tela, ou lido da entrada padrão.\nPrefira essa forma: NOME=valor fica no histórico do shell.\n\n" + confirmHelp,
 		Example: "  johnnycat secrets set API_KEY\n  johnnycat secrets set TLS_KEY < chave.pem\n  johnnycat secrets set PORT=8080 LOG_LEVEL=debug",
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -100,34 +114,44 @@ func (a *app) setCmd() *cobra.Command {
 					set[k] = v
 				}
 			}
-			return a.update(cmd, set, nil)
+			return a.update(cmd, set, nil, yes)
 		},
 	}
+	return a.confirmFlags(cmd, &yes)
 }
 
 func (a *app) readValue(name string) (string, error) {
-	fd := int(os.Stdin.Fd())
-	if term.IsTerminal(fd) {
+	if a.interactive() {
 		fmt.Fprintf(a.err, "Valor de %s: ", name)
-		b, err := term.ReadPassword(fd)
+		b, err := term.ReadPassword(int(os.Stdin.Fd()))
 		fmt.Fprintln(a.err)
 		return string(b), err
 	}
 	b, err := io.ReadAll(a.in)
+	if err != nil {
+		return "", err
+	}
 	// `echo valor |` acrescenta uma quebra que não faz parte do valor.
-	return strings.TrimSuffix(strings.TrimSuffix(string(b), "\n"), "\r"), err
+	v := strings.TrimSuffix(strings.TrimSuffix(string(b), "\n"), "\r")
+	if v == "" {
+		// Um agente ou script com a entrada fechada gravaria vazio sem querer.
+		return "", fmt.Errorf("a entrada padrão veio vazia; passe o valor por ela (comando | johnnycat secrets set %s) ou use %s= para gravar vazio", name, name)
+	}
+	return v, nil
 }
 
 func (a *app) deleteCmd() *cobra.Command {
-	return &cobra.Command{
-		Use: "delete NOME...", Short: "Remove secrets (o histórico fica no painel)", Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error { return a.update(cmd, nil, args) },
-	}
+	var yes bool
+	return a.confirmFlags(&cobra.Command{
+		Use: "delete NOME...", Short: "Remove secrets (o histórico fica no painel)", Long: confirmHelp, Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error { return a.update(cmd, nil, args, yes) },
+	}, &yes)
 }
 
 func (a *app) importCmd() *cobra.Command {
-	return &cobra.Command{
-		Use: "import ARQUIVO", Short: "Grava todas as variáveis de um arquivo .env", Args: cobra.ExactArgs(1),
+	var yes bool
+	return a.confirmFlags(&cobra.Command{
+		Use: "import ARQUIVO", Short: "Grava todas as variáveis de um arquivo .env", Long: confirmHelp, Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			b, err := os.ReadFile(args[0])
 			if err != nil {
@@ -140,19 +164,77 @@ func (a *app) importCmd() *cobra.Command {
 			if len(set) == 0 {
 				return fmt.Errorf("%s não tem variáveis", args[0])
 			}
-			return a.update(cmd, set, nil)
+			return a.update(cmd, set, nil, yes)
 		},
-	}
+	}, &yes)
 }
 
-func (a *app) update(cmd *cobra.Command, set map[string]string, del []string) error {
+const confirmHelp = "Remover sempre pede confirmação; gravar pede em ambientes de produção (prd, prod...).\nSem terminal interativo, como em scripts e agentes, é preciso passar --yes."
+
+func (a *app) confirmFlags(cmd *cobra.Command, yes *bool) *cobra.Command {
+	cmd.Flags().BoolVarP(yes, "yes", "y", false, "não pede confirmação")
+	return a.jsonFlag(cmd)
+}
+
+// isProd segue a regra do painel: prd, prod, production...
+func isProd(env string) bool { return strings.HasPrefix(env, "prd") || strings.HasPrefix(env, "prod") }
+
+// confirm protege contra engano de quem opera o terminal. Quem não pode
+// alterar continua barrado pela API.
+func (a *app) confirm(cmd *cobra.Command, c *api.Client, t api.Env, set map[string]string, del []string) error {
+	verb, prep, names := "Gravar", "em", slices.Sorted(maps.Keys(set))
+	if len(del) > 0 {
+		verb, prep, names = "Remover", "de", del
+	} else if !isProd(t.Name) {
+		return nil
+	}
+	project := t.Project
+	if project == "" {
+		project = t.ProjectID
+		if ps, err := c.Projects(cmd.Context()); err == nil {
+			for _, p := range ps {
+				if p.ID == t.ProjectID {
+					project = p.Slug
+				}
+			}
+		}
+	}
+	list := strings.Join(names, ", ")
+	if len(names) > 8 {
+		list = fmt.Sprintf("%s e mais %d", strings.Join(names[:8], ", "), len(names)-8)
+	}
+	what := fmt.Sprintf("%s %s %s %s/%s", verb, list, prep, project, t.Name)
+	if a.json || !a.interactive() {
+		return fmt.Errorf("%s exige confirmação: repita o comando com --yes", strings.ToLower(what[:1])+what[1:])
+	}
+	fmt.Fprintf(a.err, "%s? [s/N]: ", what)
+	line, _ := a.in.ReadString('\n')
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "s", "sim", "y", "yes":
+		return nil
+	}
+	return errors.New("cancelado, nada foi alterado")
+}
+
+func (a *app) update(cmd *cobra.Command, set map[string]string, del []string, yes bool) error {
 	c, t, err := a.connect(cmd.Context())
 	if err != nil {
 		return err
 	}
+	if !yes {
+		if err := a.confirm(cmd, c, t, set, del); err != nil {
+			return err
+		}
+	}
 	ch, err := c.Update(cmd.Context(), t, set, del)
 	if err != nil {
 		return err
+	}
+	if a.json {
+		defer a.printJSON(map[string]any{
+			"project_id": t.ProjectID, "environment": t.Name,
+			"changed": append([]string{}, ch.Changed...), "deleted": append([]string{}, ch.Deleted...),
+		})
 	}
 	if len(ch.Changed) > 0 {
 		fmt.Fprintf(a.err, "Gravado em %s: %s\n", t.Name, strings.Join(ch.Changed, ", "))

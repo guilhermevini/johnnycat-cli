@@ -90,7 +90,7 @@ func (a *app) target(ctx context.Context, c *api.Client) (api.Env, error) {
 			if (project != "" && project != me.Project && project != me.ProjectID) || (env != "" && env != me.Environment) {
 				return api.Env{}, fmt.Errorf("o token em JOHNNYCAT_TOKEN só vale para %s/%s", me.Project, me.Environment)
 			}
-			return api.Env{ProjectID: me.ProjectID, Name: me.Environment}, nil
+			return api.Env{ProjectID: me.ProjectID, Name: me.Environment, Project: me.Project}, nil
 		}
 	}
 	file, err := readProject()
@@ -112,7 +112,7 @@ func (a *app) target(ctx context.Context, c *api.Client) (api.Env, error) {
 		return api.Env{}, err
 	}
 	p, err := findProject(ps, project)
-	return api.Env{ProjectID: p.ID, Name: env}, err
+	return api.Env{ProjectID: p.ID, Name: env, Project: p.Slug}, err
 }
 
 func (a *app) connect(ctx context.Context) (*api.Client, api.Env, error) {

@@ -20,8 +20,9 @@ import (
 
 type fake struct {
 	*httptest.Server
-	secrets map[string]string
-	calls   []string
+	secrets  map[string]string
+	calls    []string
+	readOnly bool
 }
 
 func newFake(t *testing.T) *fake {
@@ -63,14 +64,28 @@ func newFake(t *testing.T) *fake {
 			}
 			put(map[string]any{"secrets": list})
 		case strings.HasSuffix(r.URL.Path, "/secrets"):
-			var in struct{ Set map[string]string }
+			var in struct {
+				Set    map[string]string
+				Delete []string
+			}
 			json.NewDecoder(r.Body).Decode(&in)
-			changed := []string{}
+			if auth == "Bearer svc" && f.readOnly {
+				w.WriteHeader(403)
+				io.WriteString(w, `{"error":{"code":"forbidden","message":"Este token só lê."}}`)
+				return
+			}
+			changed, deleted := []string{}, []string{}
 			for k, v := range in.Set {
 				f.secrets[k] = v
 				changed = append(changed, k)
 			}
-			put(map[string]any{"changed": changed})
+			for _, k := range in.Delete {
+				if _, ok := f.secrets[k]; ok {
+					delete(f.secrets, k)
+					deleted = append(deleted, k)
+				}
+			}
+			put(map[string]any{"changed": changed, "deleted": deleted})
 		}
 	}))
 	t.Cleanup(f.Close)
@@ -79,8 +94,19 @@ func newFake(t *testing.T) *fake {
 
 func run(t *testing.T, stdin string, args ...string) (string, error) {
 	t.Helper()
+	return invoke(t, false, stdin, args...)
+}
+
+// runTTY simula uma pessoa no terminal respondendo com stdin.
+func runTTY(t *testing.T, stdin string, args ...string) (string, error) {
+	t.Helper()
+	return invoke(t, true, stdin, args...)
+}
+
+func invoke(t *testing.T, tty bool, stdin string, args ...string) (string, error) {
+	t.Helper()
 	var out, errb bytes.Buffer
-	root := newRoot(&app{in: bufio.NewReader(strings.NewReader(stdin)), out: &out, err: &errb})
+	root := newRoot(&app{in: bufio.NewReader(strings.NewReader(stdin)), out: &out, err: &errb, tty: func() bool { return tty }})
 	root.SetArgs(args)
 	err := root.ExecuteContext(t.Context())
 	return out.String(), err
@@ -188,5 +214,156 @@ func TestFileFallback(t *testing.T) {
 	}
 	if err := creds.Delete("h"); err != nil || creds.Token("h") != "" {
 		t.Fatal(err)
+	}
+}
+
+func setup(t *testing.T, env string) *fake {
+	t.Helper()
+	f := newFake(t)
+	t.Setenv("JOHNNYCAT_HOST", f.URL)
+	if _, err := creds.Save(f.URL, "cli"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "", "setup", "-p", "api", "-e", env); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func patches(f *fake) (n int) {
+	for _, c := range f.calls {
+		if strings.HasPrefix(c, "PATCH ") {
+			n++
+		}
+	}
+	return
+}
+
+func TestConfirm(t *testing.T) {
+	f := setup(t, "dev")
+
+	// Remover confirma em qualquer ambiente; sem terminal, só com --yes.
+	_, err := run(t, "", "secrets", "delete", "A")
+	if err == nil || !strings.Contains(err.Error(), "--yes") || !strings.Contains(err.Error(), "api/dev") || f.secrets["A"] != "1" || patches(f) != 0 {
+		t.Fatal(err, f.secrets, f.calls)
+	}
+	if _, err := runTTY(t, "n\n", "secrets", "delete", "A"); err == nil || f.secrets["A"] != "1" {
+		t.Fatal("responder não deveria cancelar", err)
+	}
+	if _, err := runTTY(t, "\n", "secrets", "delete", "A"); err == nil || patches(f) != 0 {
+		t.Fatal("o padrão é não", err)
+	}
+	if _, err := runTTY(t, "s\n", "secrets", "delete", "A"); err != nil || f.secrets["A"] != "" {
+		t.Fatal(err, f.secrets)
+	}
+	if _, err := run(t, "", "secrets", "delete", "MULTI", "--yes"); err != nil || len(f.secrets) != 0 {
+		t.Fatal(err, f.secrets)
+	}
+
+	// Gravar fora de produção não pergunta.
+	if _, err := run(t, "", "secrets", "set", "PORT=8080"); err != nil || f.secrets["PORT"] != "8080" {
+		t.Fatal(err)
+	}
+
+	// Em produção, gravar e importar confirmam.
+	n := patches(f)
+	if _, err := run(t, "", "secrets", "set", "PORT=1", "-e", "prd"); err == nil || !strings.Contains(err.Error(), "api/prd") || patches(f) != n {
+		t.Fatal(err)
+	}
+	os.WriteFile("x.env", []byte("B=2\n"), 0o644)
+	if _, err := run(t, "", "secrets", "import", "x.env", "-e", "prod-eu"); err == nil || patches(f) != n {
+		t.Fatal(err)
+	}
+	if _, err := runTTY(t, "sim\n", "secrets", "import", "x.env", "-e", "prd"); err != nil || f.secrets["B"] != "2" {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "", "secrets", "set", "PORT=1", "-e", "prd", "-y"); err != nil || f.secrets["PORT"] != "1" {
+		t.Fatal(err)
+	}
+	// Com --json não há pergunta, mesmo no terminal.
+	n = patches(f)
+	if out, err := runTTY(t, "s\n", "secrets", "delete", "B", "--json"); err == nil || out != "" || patches(f) != n {
+		t.Fatal(out, err)
+	}
+}
+
+func TestConfirmNaoDaPermissao(t *testing.T) {
+	f := newFake(t)
+	f.readOnly = true
+	t.Setenv("JOHNNYCAT_HOST", f.URL)
+	t.Setenv("JOHNNYCAT_TOKEN", "svc")
+	if _, err := run(t, "", "secrets", "delete", "A", "--yes"); err == nil || f.secrets["A"] != "1" {
+		t.Fatal("a API é quem decide a permissão", err)
+	}
+	// O service token já diz o nome do projeto: a mensagem não precisa de outra consulta.
+	_, err := run(t, "", "secrets", "delete", "A")
+	if err == nil || !strings.Contains(err.Error(), "api/prd") || slices.Contains(f.calls, "GET /api/v1/projects") {
+		t.Fatal(err, f.calls)
+	}
+}
+
+func TestEmptyStdin(t *testing.T) {
+	f := setup(t, "dev")
+	for _, in := range []string{"", "\n"} {
+		if _, err := run(t, in, "secrets", "set", "VAZIO"); err == nil || patches(f) != 0 {
+			t.Fatalf("entrada %q deveria falhar: %v", in, err)
+		}
+	}
+	if _, err := run(t, "", "secrets", "set", "VAZIO="); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := f.secrets["VAZIO"]; !ok || v != "" {
+		t.Fatal(f.secrets)
+	}
+}
+
+func TestJSON(t *testing.T) {
+	f := setup(t, "dev")
+	parse := func(out string, err error) map[string]any {
+		t.Helper()
+		var m map[string]any
+		if err != nil || json.Unmarshal([]byte(out), &m) != nil {
+			t.Fatalf("saída não é um documento JSON: %q %v", out, err)
+		}
+		return m
+	}
+	out, err := run(t, "", "secrets", "--json")
+	m := parse(out, err)
+	if strings.Contains(out, "value") || m["environment"] != "dev" || len(m["secrets"].([]any)) != 2 {
+		t.Fatal(out)
+	}
+	if last := f.calls[len(f.calls)-1]; last != "GET /api/v1/projects/id1/environments/dev/secrets" {
+		t.Fatal(last)
+	}
+	out, err = run(t, "", "secrets", "--json", "--show")
+	if parse(out, err); !strings.Contains(out, `"value": "1"`) {
+		t.Fatal(out)
+	}
+	out, err = run(t, "", "secrets", "set", "A=segredo", "--json")
+	m = parse(out, err)
+	if strings.Contains(out, "segredo") || m["project_id"] != "id1" || len(m["changed"].([]any)) != 1 || len(m["deleted"].([]any)) != 0 {
+		t.Fatal(out)
+	}
+	out, err = run(t, "", "secrets", "delete", "A", "--json", "--yes")
+	if m = parse(out, err); len(m["deleted"].([]any)) != 1 {
+		t.Fatal(out)
+	}
+	os.WriteFile("x.env", []byte("B=2\n"), 0o644)
+	out, err = run(t, "", "secrets", "import", "x.env", "--json")
+	if m = parse(out, err); len(m["changed"].([]any)) != 1 {
+		t.Fatal(out)
+	}
+	out, err = run(t, "", "projects", "--json")
+	if m = parse(out, err); len(m["projects"].([]any)) != 3 {
+		t.Fatal(out)
+	}
+	out, err = run(t, "", "whoami", "--json")
+	if m = parse(out, err); m["type"] != "user" || m["email"] != "ana@x.com" || m["host"] != f.URL {
+		t.Fatal(out)
+	}
+	// Lista vazia é [], não null.
+	f.secrets = map[string]string{}
+	if out, _ := run(t, "", "secrets", "--json"); !strings.Contains(out, `"secrets": []`) {
+		t.Fatal(out)
 	}
 }

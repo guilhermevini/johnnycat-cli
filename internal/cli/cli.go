@@ -4,6 +4,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -38,6 +39,28 @@ type app struct {
 	host, project, env string
 	in                 *bufio.Reader
 	out, err           io.Writer
+	json               bool
+	tty                func() bool // nil: pergunta ao sistema
+}
+
+// interactive diz se há uma pessoa no terminal para responder.
+func (a *app) interactive() bool {
+	if a.tty != nil {
+		return a.tty()
+	}
+	return term.IsTerminal(int(os.Stdin.Fd()))
+}
+
+func (a *app) jsonFlag(cmd *cobra.Command) *cobra.Command {
+	cmd.Flags().BoolVar(&a.json, "json", false, "escreve o resultado em JSON")
+	return cmd
+}
+
+func (a *app) printJSON(v any) error {
+	enc := json.NewEncoder(a.out)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
 }
 
 func Main() int {
@@ -202,7 +225,7 @@ func (a *app) logoutCmd() *cobra.Command {
 }
 
 func (a *app) whoamiCmd() *cobra.Command {
-	return &cobra.Command{
+	return a.jsonFlag(&cobra.Command{
 		Use: "whoami", Short: "Mostra a conta ou o token em uso", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := a.client()
@@ -213,6 +236,12 @@ func (a *app) whoamiCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if a.json {
+				return a.printJSON(struct {
+					api.Me
+					Host string `json:"host"`
+				}{me, c.Host})
+			}
 			if me.Type == "service" {
 				fmt.Fprintf(a.out, "service token %q em %s/%s (%s)\n", me.Name, me.Project, me.Environment, c.Host)
 			} else {
@@ -220,11 +249,11 @@ func (a *app) whoamiCmd() *cobra.Command {
 			}
 			return nil
 		},
-	}
+	})
 }
 
 func (a *app) projectsCmd() *cobra.Command {
-	return &cobra.Command{
+	return a.jsonFlag(&cobra.Command{
 		Use: "projects", Short: "Lista os projetos e seus ambientes", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := a.client()
@@ -235,13 +264,16 @@ func (a *app) projectsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if a.json {
+				return a.printJSON(map[string]any{"projects": append([]api.Project{}, ps...)})
+			}
 			rows := [][]string{{"PROJETO", "WORKSPACE", "AMBIENTES", "ID"}}
 			for _, p := range ps {
 				rows = append(rows, []string{p.Slug, p.WorkspaceName, strings.Join(p.Environments, ", "), p.ID})
 			}
 			return a.table(rows)
 		},
-	}
+	})
 }
 
 func (a *app) setupCmd() *cobra.Command {
@@ -304,7 +336,7 @@ func (a *app) choose(label string, items []string) (int, error) {
 	if len(items) == 1 {
 		return 0, nil
 	}
-	if !term.IsTerminal(int(os.Stdin.Fd())) {
+	if !a.interactive() {
 		return 0, errors.New("sem terminal interativo: informe --project e --env")
 	}
 	for i, it := range items {
