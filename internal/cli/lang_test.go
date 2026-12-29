@@ -153,7 +153,7 @@ func TestCommandsAndFlagsSameInBothLanguages(t *testing.T) {
 		t.Fatalf("pt %v\nen %v", pt, en)
 	}
 	// No description stays in the other language.
-	for _, cmd := range [][]string{{}, {"login"}, {"logout"}, {"whoami"}, {"projects"}, {"setup"}, {"run"}, {"secrets"}, {"secrets", "get"}, {"secrets", "set"}, {"secrets", "delete"}, {"secrets", "import"}, {"secrets", "download"}} {
+	for _, cmd := range [][]string{{}, {"login"}, {"logout"}, {"whoami"}, {"projects"}, {"setup"}, {"init"}, {"run"}, {"secrets"}, {"secrets", "get"}, {"secrets", "set"}, {"secrets", "delete"}, {"secrets", "import"}, {"secrets", "download"}} {
 		out := help(t, cmd...)
 		for _, w := range []string{"ambiente", "Grava", "Lista", "Mostra", "arquivo", "projeto", "não", "saída", "NOME", "valor", "painel", "navegador"} {
 			if strings.Contains(out, w) {

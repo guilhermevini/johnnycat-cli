@@ -103,7 +103,7 @@ func newRoot(a *app) *cobra.Command {
 	f.StringVar(&a.host, "host", "", tr.FlagHost.String())
 	f.StringVarP(&a.project, "project", "p", "", tr.FlagProject.String())
 	f.StringVarP(&a.env, "env", "e", "", tr.FlagEnv.String())
-	root.AddCommand(a.loginCmd(), a.logoutCmd(), a.whoamiCmd(), a.projectsCmd(), a.setupCmd(), a.runCmd(), a.secretsCmd())
+	root.AddCommand(a.loginCmd(), a.logoutCmd(), a.whoamiCmd(), a.projectsCmd(), a.setupCmd(), a.initCmd(), a.runCmd(), a.secretsCmd())
 	return root
 }
 
@@ -297,42 +297,59 @@ func (a *app) setupCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if len(ps) == 0 {
-				return tr.SetupNoProjects.Errorf(c.Host)
-			}
-			var p api.Project
-			if a.project != "" {
-				if p, err = findProject(ps, a.project); err != nil {
-					return err
-				}
-			} else {
-				labels := make([]string, len(ps))
-				for i, p := range ps {
-					labels[i] = p.Slug + " (" + p.WorkspaceName + ")"
-				}
-				i, err := a.choose(tr.PromptProject.String(), labels)
-				if err != nil {
-					return err
-				}
-				p = ps[i]
-			}
-			env := a.env
-			if env == "" {
-				i, err := a.choose(tr.PromptEnvironment.String(), p.Environments)
-				if err != nil {
-					return err
-				}
-				env = p.Environments[i]
-			} else if !slices.Contains(p.Environments, env) {
-				return tr.SetupNoEnvironment.Errorf(p.Slug, env, strings.Join(p.Environments, ", "))
-			}
-			if err := writeProject(p, env); err != nil {
+			p, env, err := a.pick(c.Host, ps)
+			if err != nil {
 				return err
 			}
-			fmt.Fprint(a.err, tr.SetupDone.Sprintf(projectFile, p.Slug, env))
-			return nil
+			return a.link(p, env)
 		},
 	}
+}
+
+// pick takes the project and the environment from the flags, or asks.
+func (a *app) pick(host string, ps []api.Project) (p api.Project, env string, err error) {
+	if len(ps) == 0 {
+		return p, "", tr.SetupNoProjects.Errorf(host)
+	}
+	if a.project != "" {
+		if p, err = findProject(ps, a.project); err != nil {
+			return p, "", err
+		}
+	} else {
+		labels := make([]string, len(ps))
+		for i, p := range ps {
+			labels[i] = p.Slug + " (" + p.WorkspaceName + ")"
+		}
+		i, err := a.choose(tr.PromptProject.String(), labels)
+		if err != nil {
+			return p, "", err
+		}
+		p = ps[i]
+	}
+	if a.env == "" {
+		i, err := a.choose(tr.PromptEnvironment.String(), p.Environments)
+		if err != nil {
+			return p, "", err
+		}
+		return p, p.Environments[i], nil
+	}
+	return p, a.env, hasEnvironment(p, a.env)
+}
+
+func hasEnvironment(p api.Project, env string) error {
+	if !slices.Contains(p.Environments, env) {
+		return tr.SetupNoEnvironment.Errorf(p.Slug, env, strings.Join(p.Environments, ", "))
+	}
+	return nil
+}
+
+// link writes .johnnycat.yaml in the current folder.
+func (a *app) link(p api.Project, env string) error {
+	if err := writeProject(p, env); err != nil {
+		return err
+	}
+	fmt.Fprint(a.err, tr.SetupDone.Sprintf(projectFile, p.Slug, env))
+	return nil
 }
 
 // choose shows a numbered list; with a single item, it answers by itself.

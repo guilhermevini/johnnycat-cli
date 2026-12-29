@@ -22,6 +22,12 @@ var T = struct {
 	SetupDone, PromptProject, PromptEnvironment                Msg
 	ChooseEmpty, ChooseNoTerminal                              Msg
 
+	// init
+	InitShort, InitLong, FlagFrom, FlagInitYes, InitNeedFlags Msg
+	InitLinked, InitNoFile, InitImportPrompt, InitImportLater Msg
+	InitTracked, InitIgnorePrompt, InitIgnored                Msg
+	InitDeletePrompt, InitDeleted, InitDeleteHint, InitNext   Msg
+
 	// Project and environment in use
 	ProjectFileHeader, ProjectNotFound, ProjectAmbiguous, TokenScope Msg
 	NoProject, NeedEnv                                               Msg
@@ -37,7 +43,8 @@ var T = struct {
 	SetUse, SetShort, SetLong, SetExample, SetBadFormat                Msg
 	ValuePrompt, EmptyStdin                                            Msg
 	DeleteUse, DeleteShort                                             Msg
-	ImportUse, ImportShort, ImportEmpty                                Msg
+	ImportUse, ImportShort, ImportLong, ImportEmpty                    Msg
+	FlagImportFormat, ImportSkipped                                    Msg
 	ConfirmHelp, FlagYes, AndMore                                      Msg
 	ConfirmSetPrompt, ConfirmDeletePrompt                              Msg
 	ConfirmSetRequired, ConfirmDeleteRequired, CancelledNothingChanged Msg
@@ -49,6 +56,9 @@ var T = struct {
 
 	// .env file
 	EnvMissingEquals, EnvBadName, EnvUnclosedQuote, EnvTextAfterQuote Msg
+
+	// JSON file
+	JSONSyntax, JSONRoot, JSONBadKey, JSONDigit, JSONLong, JSONCollision Msg
 }{
 	ErrorLine: Msg{
 		PT: "erro: %v",
@@ -192,6 +202,75 @@ var T = struct {
 		PT: "sem terminal interativo: informe --project e --env",
 		EN: "no interactive terminal: pass --project and --env",
 	},
+
+	InitShort: Msg{
+		PT: "Liga esta pasta e importa o .env dela",
+		EN: "Link this folder and import its .env",
+	},
+	InitLong: Msg{
+		PT: "Liga a pasta a um projeto e ambiente, como o setup, e importa o .env (ou o arquivo de --from, que pode ser JSON).\nDepois confere o .gitignore e oferece apagar o arquivo importado; a resposta padrão para apagar é não.\nUma pasta já ligada é reaproveitada quando --project e --env não são informados.\n\nSem terminal interativo, como em scripts e agentes, é preciso passar --yes e também --project e --env,\na não ser que a pasta já esteja ligada. Sem terminal o arquivo nunca é apagado.",
+		EN: "Links the folder to a project and environment, like setup, and imports .env (or the file given with --from, which can be JSON).\nThen it checks .gitignore and offers to delete the imported file; the default answer for deleting is no.\nA folder that is already linked is reused when --project and --env are not given.\n\nWithout an interactive terminal, as in scripts and agents, you must pass --yes and also --project and --env,\nunless the folder is already linked. Without a terminal the file is never deleted.",
+	},
+	FlagFrom: Msg{
+		PT: "arquivo a importar no lugar de .env (.env ou JSON)",
+		EN: "file to import instead of .env (.env or JSON)",
+	},
+	FlagInitYes: Msg{
+		PT: "importa e ajusta o .gitignore sem perguntar; nunca apaga o arquivo",
+		EN: "import and fix .gitignore without asking; never deletes the file",
+	},
+	// List of flags.
+	InitNeedFlags: Msg{
+		PT: "init não tem como perguntar aqui (sem terminal interativo, ou com --json): informe %s",
+		EN: "init cannot ask here (no interactive terminal, or --json): pass %s",
+	},
+	// File, project, environment.
+	InitLinked: Msg{
+		PT: "Pasta já ligada por %s: %s/%s\n",
+		EN: "Folder already linked by %s: %s/%s\n",
+	},
+	InitNoFile: Msg{
+		PT: "Nenhum %s nesta pasta. Para importar depois: johnnycat secrets import ARQUIVO\n",
+		EN: "No %s in this folder. To import later: johnnycat secrets import FILE\n",
+	},
+	// Count, file, project, environment.
+	InitImportPrompt: Msg{
+		PT: "Importar %d secrets de %s para %s/%s? [S/n]: ",
+		EN: "Import %d secrets from %s into %s/%s? [Y/n]: ",
+	},
+	InitImportLater: Msg{
+		PT: "Nada foi importado. Para importar depois: johnnycat secrets import %s\n",
+		EN: "Nothing was imported. To import later: johnnycat secrets import %s\n",
+	},
+	InitTracked: Msg{
+		PT: "Aviso: %s está versionado no Git. Os valores estão no histórico: troque esses secrets.\nPara tirar o arquivo do Git sem apagá-lo: git rm --cached %s\n",
+		EN: "Warning: %s is tracked by Git. The values are in the history: rotate these secrets.\nTo take the file out of Git without deleting it: git rm --cached %s\n",
+	},
+	InitIgnorePrompt: Msg{
+		PT: "%s não está no .gitignore. Acrescentar? [S/n]: ",
+		EN: "%s is not in .gitignore. Add it? [Y/n]: ",
+	},
+	InitIgnored: Msg{
+		PT: "%s acrescentado ao .gitignore.\n",
+		EN: "%s added to .gitignore.\n",
+	},
+	InitDeletePrompt: Msg{
+		PT: "Apagar %s? Ele não vai para a lixeira. [s/N]: ",
+		EN: "Delete %s? It does not go to the trash. [y/N]: ",
+	},
+	InitDeleted: Msg{
+		PT: "%s apagado.\n",
+		EN: "%s deleted.\n",
+	},
+	InitDeleteHint: Msg{
+		PT: "%s continua no lugar. Para apagar: rm %s\n",
+		EN: "%s is still in place. To delete it: rm %s\n",
+	},
+	InitNext: Msg{
+		PT: "Próximo passo: johnnycat run -- <comando>\n",
+		EN: "Next step: johnnycat run -- <command>\n",
+	},
+
 	ProjectFileHeader: Msg{
 		PT: "# johnnycat: projeto %s\n",
 		EN: "# johnnycat: project %s\n",
@@ -324,8 +403,21 @@ var T = struct {
 		EN: "import FILE",
 	},
 	ImportShort: Msg{
-		PT: "Grava todas as variáveis de um arquivo .env",
-		EN: "Set every variable from a .env file",
+		PT: "Grava todas as variáveis de um arquivo .env ou JSON",
+		EN: "Set every variable from a .env or JSON file",
+	},
+	ImportLong: Msg{
+		PT: "Em um JSON, como o appsettings.json, o caminho de cada valor vira o nome: níveis unidos por __,\no índice no caso de listas, tudo em maiúsculas.\n\n  {\"Logging\": {\"LogLevel\": {\"Default\": \"Warning\"}}}  vira  LOGGING__LOGLEVEL__DEFAULT=Warning\n\nComentários e vírgula sobrando são aceitos. null, texto vazio, objeto vazio e lista vazia são pulados.\nNada é gravado se uma chave tiver caractere fora de letras, números e _, ou se dois caminhos derem o mesmo nome.\nO arquivo entra inteiro: para escolher as chaves, importe pelo painel.",
+		EN: "In a JSON file, such as appsettings.json, the path of each value becomes the name: levels joined with __,\nthe index for lists, all in upper case.\n\n  {\"Logging\": {\"LogLevel\": {\"Default\": \"Warning\"}}}  becomes  LOGGING__LOGLEVEL__DEFAULT=Warning\n\nComments and a trailing comma are accepted. null, empty text, empty objects and empty lists are skipped.\nNothing is set if a key has a character other than letters, digits and _, or if two paths give the same name.\nThe whole file goes in: to choose the keys, import through the dashboard.",
+	},
+	FlagImportFormat: Msg{
+		PT: "formato do arquivo: env ou json (padrão: pela extensão ou pelo conteúdo)",
+		EN: "file format: env or json (default: from the extension or the content)",
+	},
+	// Count, list of paths.
+	ImportSkipped: Msg{
+		PT: "Pulados por estarem vazios (%d): %s\n",
+		EN: "Skipped because they are empty (%d): %s\n",
 	},
 	ImportEmpty: Msg{
 		PT: "%s não tem variáveis",
@@ -434,5 +526,34 @@ var T = struct {
 	EnvTextAfterQuote: Msg{
 		PT: "linha %d: texto depois das aspas",
 		EN: "line %d: text after the closing quote",
+	},
+
+	JSONSyntax: Msg{
+		PT: "JSON inválido na linha %d",
+		EN: "invalid JSON on line %d",
+	},
+	JSONRoot: Msg{
+		PT: "o JSON precisa ser um objeto, como {\"NOME\": \"valor\"}",
+		EN: "the JSON must be an object, such as {\"NAME\": \"value\"}",
+	},
+	// Path in the file.
+	JSONBadKey: Msg{
+		PT: "chave %q: só letras, números e _ podem virar nome de secret; corrija no arquivo",
+		EN: "key %q: only letters, digits and _ can become a secret name; fix it in the file",
+	},
+	// Path, name.
+	JSONDigit: Msg{
+		PT: "%q viraria o nome %s, que começa com número",
+		EN: "%q would become the name %s, which starts with a digit",
+	},
+	// Path, length, limit.
+	JSONLong: Msg{
+		PT: "%q viraria um nome com %d caracteres; o limite é %d",
+		EN: "%q would become a name with %d characters; the limit is %d",
+	},
+	// Earlier path, later path, name.
+	JSONCollision: Msg{
+		PT: "%q e %q virariam o mesmo nome, %s",
+		EN: "%q and %q would become the same name, %s",
 	},
 }

@@ -34,8 +34,26 @@ johnnycat projects --json   # projects and environments the account can reach
 - **"no project set"**: the folder has no `.johnnycat.yaml`. Without an interactive terminal, `setup` needs both names:
   `johnnycat setup --project NAME --env dev`
   The file it writes has no secrets and can go to Git.
+- **The folder has a `.env`** (or an `appsettings.json`) and is not using johnnycat yet: see "Starting a project" below.
 
 The default environment is the one in `.johnnycat.yaml`. `-e` switches it for a single command, and `-p` switches the project.
+
+## Starting a project
+
+`johnnycat init` links the folder, imports the `.env` and takes care of `.gitignore` in one command. You have no interactive terminal, so it needs the names and `--yes`:
+
+```sh
+johnnycat init --project NAME --env dev --yes --json
+johnnycat init --project NAME --env dev --yes --json --from appsettings.json
+```
+
+- Do not open the file to look at it. The command reads it, and the output has only the names.
+- `--yes` here is a confirmation like any other: first say which file goes to which project and environment, and wait for the person to agree. For a production environment, follow "Removing and touching production".
+- In a folder that already has `.johnnycat.yaml`, `--project` and `--env` can be left out: the linked target is reused.
+- Without a `.env` and without `--from`, it only links the folder.
+- The JSON document says what happened: `imported` (names), `skipped` (JSON paths with no value), `gitignore_changed`, `git_tracked` and `file_in_place`.
+- If `git_tracked` is true, the file is in the Git history. Tell the person that those values must be rotated and that `git rm --cached FILE` takes the file out of the index. Do not run it or rewrite the history on your own.
+- `init` never deletes the file without a person at the terminal. Do not delete it yourself: tell the person it is still there (`file_in_place`) and let them decide.
 
 ## Running commands
 
@@ -64,9 +82,25 @@ What matters is where the value passes through.
   `openssl rand -hex 32 | johnnycat secrets set SESSION_KEY`
 - **A value that is in a file:** `johnnycat secrets set TLS_KEY < key.pem`
 - **A value that is not a secret** (port, log level, public URL): `johnnycat secrets set PORT=8080 LOG_LEVEL=debug --json`
-- **A `.env` that already exists:** `johnnycat secrets import .env --json`, without opening the file. Then suggest deleting the `.env` and check that it is in `.gitignore`.
+- **A `.env` that already exists:** `johnnycat secrets import .env --json`, without opening the file. Then suggest deleting the `.env` and check that it is in `.gitignore`. In a folder that is not linked yet, `johnnycat init` does all of that.
+- **A JSON file, such as `appsettings.json`:** `johnnycat secrets import appsettings.json --json`, also without opening it. See "Importing JSON".
 
 Empty standard input is refused. To set an empty value on purpose, use `NAME=`.
+
+### Importing JSON
+
+The path of each value becomes the name: levels joined with `__`, the index for lists, all in upper case.
+
+```json
+{ "Logging": { "LogLevel": { "Default": "Warning" } }, "Cors": { "Origins": ["https://a.com"] }, "Proxy": null }
+```
+
+becomes `LOGGING__LOGLEVEL__DEFAULT` and `CORS__ORIGINS__0`. Numbers and booleans keep the spelling of the file. Comments and a trailing comma are accepted.
+
+- `null`, empty text, empty objects and empty lists are skipped. With `--json` they come in the `skipped` array, as paths such as `Proxy` or `A:B`. Tell the person, so they do not assume those went in.
+- The import is all or nothing. It refuses a key with a character other than letters, digits and `_`, a name that starts with a digit or passes 128 characters, and two paths that give the same name. The message cites the path. Do not rename keys on your own to get around it: show the message and let the person fix the file.
+- The format comes from the `.json` extension or from the content. `--format env|json` forces it.
+- The CLI imports the whole file, and an `appsettings.json` usually mixes secrets with plain configuration. If the person wants only some of the keys, recommend the import in the dashboard, where each line can be dropped before saving.
 
 ## Removing and touching production
 
@@ -113,6 +147,13 @@ The texts follow the system language and may come in Portuguese. Commands, flags
 | `you are not signed in to ...` | `você não entrou em ...` | the person runs `johnnycat login` |
 | `no project set` | `nenhum projeto definido` | `johnnycat setup --project ... --env ...` |
 | `no interactive terminal: pass --project and --env` | `sem terminal interativo: informe --project e --env` | run it again with both |
+| `init cannot ask here (...): pass --project, --env, --yes` | `init não tem como perguntar aqui (...): informe --project, --env, --yes` | pass the flags it lists; `--yes` only after the person agrees |
+| `FILE: invalid JSON on line N` | `FILE: JSON inválido na linha N` | the file is not JSON; if it is a `.env`, use `--format env` |
+| `FILE: the JSON must be an object, ...` | `FILE: o JSON precisa ser um objeto, ...` | the file is a list or a single value; nothing to import |
+| `FILE: key "A:my-key": only letters, digits and _ ...` | `FILE: chave "A:my-key": só letras, números e _ ...` | the person renames the key in the file |
+| `FILE: "x" and "y" would become the same name, N` | `FILE: "x" e "y" virariam o mesmo nome, N` | the person removes or renames one of the two |
+| `FILE: "x" would become the name N, which starts with a digit` | `FILE: "x" viraria o nome N, que começa com número` | the person renames the key |
+| `FILE: "x" would become a name with N characters; the limit is 128` | `FILE: "x" viraria um nome com N caracteres; o limite é 128` | the person shortens the keys |
 | `project "x" not found` | `projeto "x" não encontrado` | see the names in `johnnycat projects --json` |
 | `x has no environment "y" (available: ...)` | `x não tem o ambiente "y" (existem: ...)` | use one of the listed environments |
 | `more than one workspace has the project "x"` | `mais de um workspace tem o projeto "x"` | use the id shown in `johnnycat projects` |

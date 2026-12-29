@@ -18,8 +18,25 @@ With Go: `go install github.com/guilhermevini/johnnycat-cli@latest` (the binary 
 
 ```sh
 johnnycat login                 # approve in the browser
-johnnycat setup                 # link the folder to a project and environment
+johnnycat init                  # link the folder and import its .env
 johnnycat run -- npm start      # run with the secrets in the environment
+```
+
+`init` is the way in for a project that already has a `.env`. In the project folder it:
+
+1. links the folder to a project and environment, like `setup` (a folder that is already linked is reused);
+2. offers to import `.env`, or the file given with `--from`, which can be JSON;
+3. inside a Git repository, offers to add the file to `.gitignore`, and warns when the file is already tracked: the values are in the history and must be rotated (`git rm --cached .env` takes it out of the index; `init` does not touch Git);
+4. offers to delete the imported file. The default answer is no, and the file does not go to the trash;
+5. shows the next step: `johnnycat run -- <command>`.
+
+Without a `.env` and without `--from`, `init` only links the folder. In a production environment the import asks for the same confirmation as `secrets import`, with the names.
+
+Without an interactive terminal, `init` needs `--yes` and a known target, from `--project` and `--env` or from a folder that is already linked. It then links, imports and fixes `.gitignore`, and never deletes the file:
+
+```sh
+johnnycat init --project api --env dev --yes
+johnnycat init --from appsettings.json --yes --json
 ```
 
 | Command | What it does |
@@ -30,11 +47,48 @@ johnnycat run -- npm start      # run with the secrets in the environment
 | `secrets set NAME` | asks for the value without showing it, or reads it from standard input |
 | `secrets set A=1 B=2` | sets several (it stays in the shell history) |
 | `secrets delete NAME...` | removes, after confirming |
-| `secrets import .env` | sets everything from a file |
+| `init [--from FILE]` | links the folder, imports `.env`, fixes `.gitignore` |
+| `setup` | only links the folder to a project and environment |
+| `secrets import FILE` | sets everything from a `.env` or JSON file |
 | `secrets download -f env\|docker\|json\|yaml` | exports |
 | `projects`, `whoami`, `logout` | |
 
-`setup` writes `.johnnycat.yaml`, which has no secrets and can go to Git.
+`init` and `setup` write `.johnnycat.yaml`, which has no secrets and can go to Git.
+
+## Importing JSON
+
+`secrets import` and `init --from` read JSON as well as `.env`, so an `appsettings.json` goes in without converting it by hand:
+
+```json
+{
+  // comments and a trailing comma are fine
+  "ConnectionStrings": { "Default": "Server=db;User=app" },
+  "Cors": { "Origins": ["https://a.com", "https://b.com"] },
+  "Port": 8080,
+  "Proxy": null,
+}
+```
+
+```sh
+johnnycat secrets import appsettings.json
+```
+
+```
+CONNECTIONSTRINGS__DEFAULT=Server=db;User=app
+CORS__ORIGINS__0=https://a.com
+CORS__ORIGINS__1=https://b.com
+PORT=8080
+```
+
+The path of each value becomes the name: the levels joined with `__`, the index for lists, all in upper case. That is how .NET reads hierarchical configuration from environment variables. A flat `{"NAME": "value"}`, which is what `secrets download -f json` writes, follows the same rule.
+
+- Text keeps its value. Numbers and booleans keep the spelling of the file (`8080`, `1.50`, `true`).
+- `null`, empty text, empty objects and empty lists are skipped. The command says which ones (`Proxy` above), and `--json` lists them under `skipped`.
+- Nothing is set when a key has a character other than letters, digits and `_` (such as `.`, `-` or `:`), when a name would start with a digit or pass 128 characters, or when two paths give the same name. The message cites the path in the file, such as `Cors:Origins:0`. Fix the file and import again.
+
+The format comes from `--format env|json`. Without the flag, a file ending in `.json` is JSON; any other file is JSON when its content starts with `{`, `[` or a comment (`/`), and `.env` otherwise.
+
+The CLI imports the whole file, and an `appsettings.json` mixes secrets with plain configuration. To choose which keys go in, import through the dashboard, where each line can be dropped before saving.
 
 ## Confirmation
 
@@ -49,12 +103,31 @@ The confirmation protects against mistakes. Who can change what is still decided
 
 ## Output for programs
 
-`secrets`, `secrets set`, `secrets delete`, `secrets import`, `projects` and `whoami` accept `--json` and write a single document to standard output. Errors go to standard error, with a non-zero exit code.
+`secrets`, `secrets set`, `secrets delete`, `secrets import`, `init`, `projects` and `whoami` accept `--json` and write a single document to standard output. Errors go to standard error, with a non-zero exit code.
 
 ```sh
 johnnycat secrets --json          # names, versions and dates; values only with --show
 johnnycat secrets set A=1 --json  # {"changed": ["A"], "deleted": [], ...}
+johnnycat secrets import appsettings.json --json   # adds "skipped": ["Proxy"]
+johnnycat init --yes --json       # what was done, with names and no values
 ```
+
+`init --json` asks nothing, so it needs `--yes`. Its document:
+
+```json
+{
+  "project_id": "0b6e...",
+  "project": "api",
+  "environment": "dev",
+  "file": ".env",
+  "imported": ["API_KEY", "DATABASE_URL"],
+  "gitignore_changed": true,
+  "git_tracked": false,
+  "file_in_place": true
+}
+```
+
+`file` is left out when there was nothing to import, and `skipped` shows up when a JSON file had empty values.
 
 ## Use with agents
 
@@ -64,6 +137,7 @@ A coding agent, such as Claude Code, uses the CLI with your login: what it does 
 - `johnnycat secrets` and `--json` list only the names. Avoid `--show`, `secrets get` and `secrets download`, which write the values to the output.
 - Set the sensitive values yourself, with `johnnycat secrets set NAME`, which asks for the value without showing it. If the agent runs `secrets set NAME=value`, the value stays in the conversation and in the shell history.
 - The agent has no interactive terminal, so removals and writes to production only go through with `--yes`. Read the command before approving.
+- `johnnycat init --project NAME --env dev --yes` lets the agent move a `.env` to johnnycat without opening it. It never deletes the file; that stays with you.
 
 These rules are in a [skill](skills/johnnycat/SKILL.md) that the agent loads by itself when the subject comes up. To install it in Claude Code, copy the folder to `~/.claude/skills/` (applies to all your projects) or to the repository's `.claude/skills/` (applies to the team):
 

@@ -18,6 +18,7 @@ import (
 	"github.com/guilhermevini/johnnycat-cli/internal/api"
 	"github.com/guilhermevini/johnnycat-cli/internal/dotenv"
 	"github.com/guilhermevini/johnnycat-cli/internal/i18n"
+	"github.com/guilhermevini/johnnycat-cli/internal/jsonenv"
 )
 
 func (a *app) table(rows [][]string) error {
@@ -114,7 +115,7 @@ func (a *app) setCmd() *cobra.Command {
 					set[k] = v
 				}
 			}
-			return a.update(cmd, set, nil, yes)
+			return a.update(cmd, set, nil, yes, nil)
 		},
 	}
 	return a.confirmFlags(cmd, &yes)
@@ -144,29 +145,81 @@ func (a *app) deleteCmd() *cobra.Command {
 	var yes bool
 	return a.confirmFlags(&cobra.Command{
 		Use: tr.DeleteUse.String(), Short: tr.DeleteShort.String(), Long: tr.ConfirmHelp.String(), Args: cobra.MinimumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error { return a.update(cmd, nil, args, yes) },
+		RunE: func(cmd *cobra.Command, args []string) error { return a.update(cmd, nil, args, yes, nil) },
 	}, &yes)
 }
 
 func (a *app) importCmd() *cobra.Command {
 	var yes bool
-	return a.confirmFlags(&cobra.Command{
-		Use: tr.ImportUse.String(), Short: tr.ImportShort.String(), Long: tr.ConfirmHelp.String(), Args: cobra.ExactArgs(1),
+	var format string
+	cmd := &cobra.Command{
+		Use: tr.ImportUse.String(), Short: tr.ImportShort.String(),
+		Long: tr.ImportLong.String() + "\n\n" + tr.ConfirmHelp.String(),
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if format != "" && !slices.Contains(importFormats, format) {
+				return tr.BadFormat.Errorf(strings.Join(importFormats, ", "))
+			}
 			b, err := os.ReadFile(args[0])
 			if err != nil {
 				return err
 			}
-			set, err := dotenv.Parse(string(b))
+			set, skipped, err := parseVars(args[0], string(b), format)
 			if err != nil {
-				return fmt.Errorf("%s: %w", args[0], err)
+				return err
 			}
 			if len(set) == 0 {
 				return tr.ImportEmpty.Errorf(args[0])
 			}
-			return a.update(cmd, set, nil, yes)
+			var extra map[string]any
+			if skipped != nil {
+				extra = map[string]any{"skipped": skipped}
+			}
+			if err := a.update(cmd, set, nil, yes, extra); err != nil {
+				return err
+			}
+			a.reportSkipped(skipped)
+			return nil
 		},
-	}, &yes)
+	}
+	cmd.Flags().StringVarP(&format, "format", "f", "", tr.FlagImportFormat.String())
+	return a.confirmFlags(cmd, &yes)
+}
+
+var importFormats = []string{"env", "json"}
+
+// isJSON decides the format of a file to import: the --format flag, then the
+// .json extension, then the content. A .env never starts with { [ or /.
+func isJSON(path, src, format string) bool {
+	if format != "" {
+		return format == "json"
+	}
+	if strings.EqualFold(filepath.Ext(path), ".json") {
+		return true
+	}
+	src = strings.TrimLeft(strings.TrimPrefix(src, "\ufeff"), " \t\r\n")
+	return src != "" && strings.IndexByte("{[/", src[0]) >= 0
+}
+
+// parseVars reads a .env or JSON file. skipped is nil for .env and a list,
+// maybe empty, for JSON: the paths that had no value to import.
+func parseVars(path, src, format string) (set map[string]string, skipped []string, err error) {
+	if isJSON(path, src, format) {
+		set, skipped, err = jsonenv.Parse(src)
+		skipped = append([]string{}, skipped...)
+	} else {
+		set, err = dotenv.Parse(src)
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return set, skipped, nil
+}
+
+func (a *app) reportSkipped(skipped []string) {
+	if len(skipped) > 0 {
+		fmt.Fprint(a.err, tr.ImportSkipped.Sprintf(len(skipped), strings.Join(skipped, ", ")))
+	}
 }
 
 func (a *app) confirmFlags(cmd *cobra.Command, yes *bool) *cobra.Command {
@@ -180,11 +233,21 @@ func isProd(env string) bool { return strings.HasPrefix(env, "prd") || strings.H
 // confirm protects against a mistake by whoever operates the terminal. Whoever
 // is not allowed to change is still blocked by the API.
 func (a *app) confirm(cmd *cobra.Command, c *api.Client, t api.Env, set map[string]string, del []string) error {
+	ok, err := a.confirmed(cmd, c, t, set, del)
+	if err == nil && !ok {
+		err = tr.CancelledNothingChanged.Errorf()
+	}
+	return err
+}
+
+// confirmed tells whether the person agreed. The error is for when there is
+// nobody to ask.
+func (a *app) confirmed(cmd *cobra.Command, c *api.Client, t api.Env, set map[string]string, del []string) (bool, error) {
 	prompt, required, names := tr.ConfirmSetPrompt, tr.ConfirmSetRequired, slices.Sorted(maps.Keys(set))
 	if len(del) > 0 {
 		prompt, required, names = tr.ConfirmDeletePrompt, tr.ConfirmDeleteRequired, del
 	} else if !isProd(t.Name) {
-		return nil
+		return true, nil
 	}
 	project := t.Project
 	if project == "" {
@@ -202,21 +265,28 @@ func (a *app) confirm(cmd *cobra.Command, c *api.Client, t api.Env, set map[stri
 		list = tr.AndMore.Sprintf(strings.Join(names[:8], ", "), len(names)-8)
 	}
 	if a.json || !a.interactive() {
-		return required.Errorf(list, project, t.Name)
+		return false, required.Errorf(list, project, t.Name)
 	}
-	fmt.Fprint(a.err, prompt.Sprintf(list, project, t.Name))
-	line, _ := a.in.ReadString('\n')
+	return a.ask(prompt.Sprintf(list, project, t.Name), false), nil
+}
+
+// ask reads a yes or no; Enter gives the default.
+func (a *app) ask(prompt string, def bool) bool {
+	fmt.Fprint(a.err, prompt)
+	line, err := a.in.ReadString('\n')
+	answer := strings.ToLower(strings.TrimSpace(line))
+	if answer == "" {
+		return def && err == nil // closed input is not an Enter
+	}
 	yes := []string{"y", "yes"}
 	if i18n.Current() == i18n.PT {
 		yes = append(yes, "s", "sim")
 	}
-	if slices.Contains(yes, strings.ToLower(strings.TrimSpace(line))) {
-		return nil
-	}
-	return tr.CancelledNothingChanged.Errorf()
+	return slices.Contains(yes, answer)
 }
 
-func (a *app) update(cmd *cobra.Command, set map[string]string, del []string, yes bool) error {
+// update applies the change and reports it; extra goes into the --json document.
+func (a *app) update(cmd *cobra.Command, set map[string]string, del []string, yes bool, extra map[string]any) error {
 	c, t, err := a.connect(cmd.Context())
 	if err != nil {
 		return err
@@ -231,21 +301,27 @@ func (a *app) update(cmd *cobra.Command, set map[string]string, del []string, ye
 		return err
 	}
 	if a.json {
-		defer a.printJSON(map[string]any{
+		doc := map[string]any{
 			"project_id": t.ProjectID, "environment": t.Name,
 			"changed": append([]string{}, ch.Changed...), "deleted": append([]string{}, ch.Deleted...),
-		})
+		}
+		maps.Copy(doc, extra)
+		defer a.printJSON(doc)
 	}
+	a.reportChanges(t.Name, ch)
+	return nil
+}
+
+func (a *app) reportChanges(env string, ch api.Changes) {
 	if len(ch.Changed) > 0 {
-		fmt.Fprint(a.err, tr.Changed.Sprintf(t.Name, strings.Join(ch.Changed, ", ")))
+		fmt.Fprint(a.err, tr.Changed.Sprintf(env, strings.Join(ch.Changed, ", ")))
 	}
 	if len(ch.Deleted) > 0 {
-		fmt.Fprint(a.err, tr.Deleted.Sprintf(t.Name, strings.Join(ch.Deleted, ", ")))
+		fmt.Fprint(a.err, tr.Deleted.Sprintf(env, strings.Join(ch.Deleted, ", ")))
 	}
 	if len(ch.Changed)+len(ch.Deleted) == 0 {
 		fmt.Fprintln(a.err, tr.NothingChanged)
 	}
-	return nil
 }
 
 func (a *app) downloadCmd() *cobra.Command {

@@ -1,0 +1,192 @@
+[
+ {
+  "name": "appsettings with nested objects and lists",
+  "input": "{\n  \"ConnectionStrings\": { \"Default\": \"Server=db;User=app\" },\n  \"Logging\": { \"LogLevel\": { \"Default\": \"Warning\" } },\n  \"Cors\": { \"Origins\": [\"https://a.com\", \"https://b.com\"] }\n}",
+  "vars": {
+   "CONNECTIONSTRINGS__DEFAULT": "Server=db;User=app",
+   "LOGGING__LOGLEVEL__DEFAULT": "Warning",
+   "CORS__ORIGINS__0": "https://a.com",
+   "CORS__ORIGINS__1": "https://b.com"
+  },
+  "skipped": []
+ },
+ {
+  "name": "flat object",
+  "input": "{\"API_KEY\": \"abc\", \"db_url\": \"postgres://x\"}",
+  "vars": {
+   "API_KEY": "abc",
+   "DB_URL": "postgres://x"
+  },
+  "skipped": []
+ },
+ {
+  "name": "numbers and booleans keep the spelling of the file",
+  "input": "{\"Port\": 8080, \"Rate\": 1.50, \"Big\": 12345678901234567890, \"Exp\": 1e3, \"Neg\": -0.5, \"On\": true, \"Off\": false}",
+  "vars": {
+   "PORT": "8080",
+   "RATE": "1.50",
+   "BIG": "12345678901234567890",
+   "EXP": "1e3",
+   "NEG": "-0.5",
+   "ON": "true",
+   "OFF": "false"
+  },
+  "skipped": []
+ },
+ {
+  "name": "comments and trailing commas",
+  "input": "// top\n{\n  \"Url\": \"https://a.com/x\", /* block\n comment */\n  \"A\": \"1\", // line\n  \"L\": [\"x\", \"y /* not a comment */\",],\n}\n",
+  "vars": {
+   "URL": "https://a.com/x",
+   "A": "1",
+   "L__0": "x",
+   "L__1": "y /* not a comment */"
+  },
+  "skipped": []
+ },
+ {
+  "name": "null, empty text, empty object and empty list are skipped",
+  "input": "{\"Proxy\": null, \"Empty\": \"\", \"Obj\": {}, \"Tags\": [], \"A\": {\"B\": null, \"C\": \"1\"}}",
+  "vars": {
+   "A__C": "1"
+  },
+  "skipped": [
+   "Proxy",
+   "Empty",
+   "Obj",
+   "Tags",
+   "A:B"
+  ]
+ },
+ {
+  "name": "list of objects",
+  "input": "{\"Servers\": [{\"Host\": \"a\", \"Port\": 1}, {\"Host\": \"b\"}]}",
+  "vars": {
+   "SERVERS__0__HOST": "a",
+   "SERVERS__0__PORT": "1",
+   "SERVERS__1__HOST": "b"
+  },
+  "skipped": []
+ },
+ {
+  "name": "escapes and non-ASCII values",
+  "input": "{\"Text\": \"line1\\nline2\\t\\\"q\\\" \\u00e9 \\ud83d\\udc08\", \"Raw\": \"ação\"}",
+  "vars": {
+   "TEXT": "line1\nline2\t\"q\" é 🐈",
+   "RAW": "ação"
+  },
+  "skipped": []
+ },
+ {
+  "name": "byte order mark and CRLF",
+  "input": "﻿{\r\n  \"A\": \"1\"\r\n}\r\n",
+  "vars": {
+   "A": "1"
+  },
+  "skipped": []
+ },
+ {
+  "name": "empty root object",
+  "input": "{}",
+  "vars": {},
+  "skipped": []
+ },
+ {
+  "name": "key with a dot",
+  "input": "{\"Serilog.Sinks\": \"x\"}",
+  "error": "key",
+  "path": "Serilog.Sinks"
+ },
+ {
+  "name": "nested key with a dash",
+  "input": "{\"A\": {\"my-key\": \"x\"}}",
+  "error": "key",
+  "path": "A:my-key"
+ },
+ {
+  "name": "empty key",
+  "input": "{\"\": \"x\"}",
+  "error": "key",
+  "path": ""
+ },
+ {
+  "name": "skipped values still need a valid key",
+  "input": "{\"a:b\": null}",
+  "error": "key",
+  "path": "a:b"
+ },
+ {
+  "name": "name starting with a digit",
+  "input": "{\"0abc\": \"1\"}",
+  "error": "digit",
+  "path": "0abc"
+ },
+ {
+  "name": "name over 128 characters",
+  "input": "{\"KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK\": \"1\"}",
+  "error": "long",
+  "path": "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK"
+ },
+ {
+  "name": "128 characters fit",
+  "input": "{\"KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK\": {\"KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK\": \"1\"}}",
+  "vars": {
+   "KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK__KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK": "1"
+  },
+  "skipped": []
+ },
+ {
+  "name": "two paths with the same name",
+  "input": "{\"a\": {\"b\": \"1\"}, \"A__B\": \"2\"}",
+  "error": "collision",
+  "path": "A__B",
+  "other": "a:b"
+ },
+ {
+  "name": "same key twice",
+  "input": "{\"A\": \"1\", \"a\": \"2\"}",
+  "error": "collision",
+  "path": "a",
+  "other": "A"
+ },
+ {
+  "name": "root is a list",
+  "input": "[\"a\"]",
+  "error": "root"
+ },
+ {
+  "name": "root is a text",
+  "input": "\"a\"",
+  "error": "root"
+ },
+ {
+  "name": "missing value",
+  "input": "{\"A\": }",
+  "error": "syntax"
+ },
+ {
+  "name": "unterminated text",
+  "input": "{\"A\": \"x}",
+  "error": "syntax"
+ },
+ {
+  "name": "unterminated comment",
+  "input": "{\"A\": \"x\"} /* open",
+  "error": "syntax"
+ },
+ {
+  "name": "text after the object",
+  "input": "{\"A\": \"1\"} x",
+  "error": "syntax"
+ },
+ {
+  "name": "single quotes are not JSON",
+  "input": "{'A': '1'}",
+  "error": "syntax"
+ },
+ {
+  "name": "empty input",
+  "input": "  \n",
+  "error": "syntax"
+ }
+]
