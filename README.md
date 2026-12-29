@@ -1,6 +1,6 @@
 # johnnycat-cli
 
-CLI do [johnnycat](https://github.com/guilhermevini/johnnycat): entrega os secrets direto ao processo que precisa deles, sem arquivo `.env`.
+CLI do johnnycat, um gerenciador de secrets para times pequenos: entrega os secrets direto ao processo que precisa deles, sem arquivo `.env`.
 
 ```sh
 go build -o johnnycat .
@@ -50,3 +50,7 @@ O endereço padrão é `http://localhost:8080`. Para distribuir com outro:
 ```sh
 go build -ldflags "-X github.com/guilhermevini/johnnycat-cli/internal/cli.DefaultHost=https://seu-servidor -X github.com/guilhermevini/johnnycat-cli/internal/cli.Version=0.1.0" -o johnnycat .
 ```
+
+## Licença
+
+[Apache-2.0](LICENSE).
