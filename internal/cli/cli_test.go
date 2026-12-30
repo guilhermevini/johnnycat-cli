@@ -40,6 +40,8 @@ type fake struct {
 	tokens     []map[string]any
 	issued     map[string]bool // values of the tokens created, accepted as service tokens
 	bodies     []string        // what the server wrote, to check that no value leaks into a list
+	// When set, the secrets live here, per "projectID/environment", and one secret can be read alone.
+	stores map[string]map[string]string
 }
 
 func newFake(t *testing.T) *fake {
@@ -156,6 +158,43 @@ func newFake(t *testing.T) *fake {
 				list = append(list, p)
 			}
 			put(map[string]any{"projects": list})
+		case f.stores != nil && strings.Contains(r.URL.Path, "/secrets") && !strings.HasSuffix(r.URL.Path, "/compare"):
+			parts := strings.Split(r.URL.Path, "/")
+			key := parts[4] + "/" + parts[6]
+			switch {
+			case len(parts) == 9:
+				v, ok := f.stores[key][parts[8]]
+				if !ok {
+					w.WriteHeader(404)
+					io.WriteString(w, `{"error":{"code":"not_found","message":"Não encontrado."}}`)
+					return
+				}
+				put(map[string]any{"name": parts[8], "value": v, "version": 1})
+			case r.Method == "GET":
+				list := []any{}
+				for k, v := range f.stores[key] {
+					s := map[string]any{"name": k, "version": 1}
+					if r.URL.Query().Get("names_only") == "" {
+						s["value"] = v
+					}
+					list = append(list, s)
+				}
+				put(map[string]any{"secrets": list})
+			default:
+				var in struct{ Set map[string]string }
+				json.NewDecoder(r.Body).Decode(&in)
+				if f.stores[key] == nil {
+					f.stores[key] = map[string]string{}
+				}
+				changed := []string{}
+				for _, k := range slices.Sorted(maps.Keys(in.Set)) {
+					if old, ok := f.stores[key][k]; !ok || old != in.Set[k] {
+						f.stores[key][k] = in.Set[k]
+						changed = append(changed, k)
+					}
+				}
+				put(map[string]any{"changed": changed, "deleted": []string{}})
+			}
 		case strings.HasSuffix(r.URL.Path, "/secrets/compare"):
 			if auth == "Bearer svc" {
 				w.WriteHeader(403)

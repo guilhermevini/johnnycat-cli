@@ -28,6 +28,13 @@ var T = struct {
 	SetupDone, PromptProject, PromptEnvironment                Msg
 	ChooseEmpty, ChooseNoTerminal                              Msg
 
+	// secrets verify, secrets copy
+	VerifyUse, VerifyShort, VerifyLong, VerifyExample, FlagIgnoreExtra Msg
+	FlagVerifyFormat                                                   Msg
+	VerifyOnlyInFile, VerifyEqual, VerifySummary, VerifyStdin          Msg
+	CopyUse, CopyShort, CopyLong, CopyExample, FlagCopyTo, CopyNeedTo  Msg
+	CopySame, CopyMissing, Copied, CopyUnchanged                       Msg
+
 	// projects create, tokens
 	ProjectsCreateUse, ProjectsCreateShort, FlagWorkspace, NeedLogin   Msg
 	NoWorkspaces, WorkspaceNotFound, WorkspaceAmbiguous, NeedWorkspace Msg
@@ -309,6 +316,86 @@ The JOHNNYCAT_TOKEN variable, when set, wins over the stored token. ` + "`johnny
 	ChooseNoTerminal: Msg{
 		PT: "sem terminal interativo: informe --project e --env",
 		EN: "no interactive terminal: pass --project and --env",
+	},
+	VerifyUse: Msg{
+		PT: "verify ARQUIVO",
+		EN: "verify FILE",
+	},
+	VerifyShort: Msg{
+		PT: "Confere um .env ou JSON contra o ambiente, sem mostrar valores",
+		EN: "Check a .env or JSON file against the environment, without showing values",
+	},
+	VerifyLong: Msg{
+		PT: "Compara as variáveis de um arquivo com o que o ambiente entrega e diz, por nome, o que\ntem valor diferente e o que só existe de um lado. Nenhum valor é mostrado.\n\nSai com código 1 quando há diferença. `-` lê da entrada padrão. Com --ignore-extra, os\nnomes que só existem no arquivo não contam: serve para conferir as variáveis de um\nprocesso ou de um contêiner, que tem outras além dos secrets. Para isso, leia\n/proc/PID/environ, ou a saída de `env -0`: as variáveis vêm separadas por NUL e são\nreconhecidas sozinhas. A saída de `env` puro não serve, porque um valor com várias\nlinhas se confunde com outras variáveis.",
+		EN: "Compares the variables of a file with what the environment delivers and says, by name,\nwhat has a different value and what exists on one side only. No value is shown.\n\nExits with code 1 when there is a difference. `-` reads standard input. With --ignore-extra,\nnames that exist only in the file do not count: it is for checking the variables of a\nprocess or a container, which has others besides the secrets. For that, read\n/proc/PID/environ, or the output of `env -0`: the variables come separated by NUL and are\nrecognized on their own. The output of plain `env` will not do, because a value of several\nlines gets mixed up with other variables.",
+	},
+	VerifyExample: Msg{
+		PT: "  johnnycat secrets verify .env -e prd\n  johnnycat secrets verify appsettings.json -e prd\n  docker compose exec -T api cat /proc/1/environ | johnnycat secrets verify - --ignore-extra",
+		EN: "  johnnycat secrets verify .env -e prd\n  johnnycat secrets verify appsettings.json -e prd\n  docker compose exec -T api cat /proc/1/environ | johnnycat secrets verify - --ignore-extra",
+	},
+	FlagVerifyFormat: Msg{
+		PT: "formato: env, json ou environ, que são as variáveis de um processo separadas por NUL (padrão: pela extensão ou pelo conteúdo)",
+		EN: "format: env, json or environ, which is the variables of a process separated by NUL (default: from the extension or the content)",
+	},
+	FlagIgnoreExtra: Msg{
+		PT: "desconsidera os nomes que só existem no arquivo",
+		EN: "leave out the names that exist only in the file",
+	},
+	VerifyOnlyInFile: Msg{
+		PT: "só em %s",
+		EN: "only in %s",
+	},
+	VerifyEqual: Msg{
+		PT: "%s e %s têm os mesmos nomes com os mesmos valores (%d).",
+		EN: "%s and %s have the same names with the same values (%d).",
+	},
+	VerifySummary: Msg{
+		PT: "%d iguais, %d com valor diferente, %d só em %s, %d só em %s.",
+		EN: "%d equal, %d with a different value, %d only in %s, %d only in %s.",
+	},
+	VerifyStdin: Msg{
+		PT: "a entrada padrão",
+		EN: "standard input",
+	},
+	CopyUse: Msg{
+		PT: "copy NOME... --to DESTINO",
+		EN: "copy NAME... --to DESTINATION",
+	},
+	CopyShort: Msg{
+		PT: "Copia secrets para outro ambiente, sem mostrar valores",
+		EN: "Copy secrets to another environment, without showing values",
+	},
+	CopyLong: Msg{
+		PT: "Copia os secrets informados do ambiente atual para outro, com o mesmo nome. O destino é\nPROJETO/AMBIENTE, ou só AMBIENTE para outro ambiente do mesmo projeto. Nenhum valor é\nmostrado. Se algum nome não existe na origem, nada é gravado.\n\nPara um valor usado por vários serviços, prefira a herança entre ambientes: o valor fica\nem um lugar só.",
+		EN: "Copies the given secrets from the current environment to another, under the same name. The\ndestination is PROJECT/ENVIRONMENT, or just ENVIRONMENT for another environment of the same\nproject. No value is shown. If a name does not exist in the source, nothing is written.\n\nFor a value used by several services, prefer inheritance between environments: the value\nlives in one place.",
+	},
+	CopyExample: Msg{
+		PT: "  johnnycat secrets copy REDIS_URL -p api -e dev --to worker/dev\n  johnnycat secrets copy STRIPE_KEY WEBHOOK_SECRET -e stg --to prd",
+		EN: "  johnnycat secrets copy REDIS_URL -p api -e dev --to worker/dev\n  johnnycat secrets copy STRIPE_KEY WEBHOOK_SECRET -e stg --to prd",
+	},
+	FlagCopyTo: Msg{
+		PT: "destino: PROJETO/AMBIENTE, ou AMBIENTE do mesmo projeto",
+		EN: "destination: PROJECT/ENVIRONMENT, or ENVIRONMENT of the same project",
+	},
+	CopyNeedTo: Msg{
+		PT: "informe o destino com --to PROJETO/AMBIENTE",
+		EN: "pass the destination with --to PROJECT/ENVIRONMENT",
+	},
+	CopySame: Msg{
+		PT: "a origem e o destino são o mesmo ambiente (%s)",
+		EN: "the source and the destination are the same environment (%s)",
+	},
+	CopyMissing: Msg{
+		PT: "nada foi gravado: %s não tem %s",
+		EN: "nothing was written: %s has no %s",
+	},
+	Copied: Msg{
+		PT: "Copiado de %s para %s: %s\n",
+		EN: "Copied from %s to %s: %s\n",
+	},
+	CopyUnchanged: Msg{
+		PT: "%s já tinha os mesmos valores: nada mudou.",
+		EN: "%s already had the same values: nothing changed.",
 	},
 	ProjectsCreateUse: Msg{
 		PT: "create NOME",

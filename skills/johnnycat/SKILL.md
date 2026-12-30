@@ -16,6 +16,8 @@ You use the CLI with the person's login. Everything you do shows up in the audit
 - For a program to use the secrets, run `johnnycat run -- command`. Nothing is printed.
 - To know which secrets exist, run `johnnycat secrets --json`. It lists names, versions and dates, without values.
 - To know what is missing in an environment, run `johnnycat secrets diff OTHER --names-only --json` (or `diff ENV OTHER`). It compares names only, shows no value and exits with code 1 when something differs: that exit code is the answer, not a failure. Without `--names-only` it also says which values differ, still without showing them; that form needs a person's login and is recorded in the audit log.
+- To check that a file and an environment have the same values, run `johnnycat secrets verify FILE --json`. It answers with names only and exits with code 1 when something differs. Do not compare hashes, and do not open the file.
+- To take a value from one environment to another, run `johnnycat secrets copy NAME --to PROJECT/ENV --json`. Do not chain `run` or `secrets get` into `secrets set`.
 - Do not run `johnnycat secrets --show`, `johnnycat secrets get` or `johnnycat secrets download` without `-o`. All three write values to the output.
 - Do not run `johnnycat run -- env`, `printenv`, `echo $NAME` or anything that prints the environment.
 - Do not write the secrets to a file to read the file afterwards.
@@ -207,6 +209,46 @@ After that, commands in that folder work without `JOHNNYCAT_TOKEN`, and `johnnyc
 
 Never write the token in a repository file or in the pipeline YAML.
 
+## Checking and copying
+
+**Checking a file against an environment.** After an import, or before the person deletes a `.env`:
+
+```sh
+johnnycat secrets verify .env --json
+johnnycat secrets verify appsettings.json -e prd --json
+```
+
+```json
+{
+  "different": ["API_KEY"],
+  "environment": "prd",
+  "equal": 2,
+  "file": ".env",
+  "only_in_environment": ["NEW_ONE"],
+  "only_in_file": ["LOCAL_ONLY"],
+  "project_id": "F2HWJBCQVSD5B776IKGVBQ4Y5D"
+}
+```
+
+Exit code 0 means every name has the same value; 1 means the lists above are not empty, and that is the answer, not a failure; anything else is an error (file missing, not signed in). The comparison is exact, and inherited values count. Tell the person the names; you still do not know the values, and you do not need them. The read is recorded in the audit log.
+
+**Checking what a running container received.** The variables of the process, separated by NUL, with `--ignore-extra` so that `PATH` and the like do not count:
+
+```sh
+docker compose exec -T api cat /proc/1/environ | johnnycat secrets verify - --ignore-extra --json
+```
+
+Never use plain `env` for this, and never print `/proc/1/environ` without the pipe: it holds the values. A name under `different` after the person changed a value means the container has the old one and needs a new deploy; a name under `only_in_environment` is not being passed to the container (in Compose, it is missing under `environment`).
+
+**Copying between environments.** With the person's login, to another project or to another environment of the same one:
+
+```sh
+johnnycat secrets copy REDIS_URL -p api -e dev --to worker/dev --json
+johnnycat secrets copy STRIPE_KEY WEBHOOK_SECRET -e stg --to prd --yes --json
+```
+
+Nothing is written if a name is missing in the source. A production destination needs `--yes`: follow "Removing and touching production". When several services need the same value, suggest inheritance instead (set up in the dashboard): a copy has to be repeated every time the value changes.
+
 ## Creating projects and service tokens
 
 With the person's login, the CLI creates projects and manages service tokens. A service token gives a machine access to an environment, so **create or revoke one only when the person asks for it**, for the project and environment they named. If they did not say which environment, or whether the token writes, ask.
@@ -320,6 +362,9 @@ The texts follow the system language and may come in Portuguese. Commands, flags
 | `more than one workspace has the project "x"` | `mais de um workspace tem o projeto "x"` | use the id shown in `johnnycat projects` |
 | `the token in JOHNNYCAT_TOKEN is only valid for p/e` | `o token em JOHNNYCAT_TOKEN só vale para p/e` | the service token belongs to another environment; do not try to work around it |
 | `This workspace requires two-step verification…` | `Este workspace exige a verificação em duas etapas…` | the workspace owner requires it and the person has not turned it on; tell them to do it in the dashboard, on the Account page. You cannot do it for them. |
+| `nothing was written: p/e has no NAME` | `nada foi gravado: p/e não tem NAME` | `secrets copy`: the name is not in the source; check it with `johnnycat secrets --json` |
+| `the source and the destination are the same environment (p/e)` | `a origem e o destino são o mesmo ambiente (p/e)` | fix `--to` |
+| `-: line N: missing equals sign` (in `secrets verify -`) | `-: linha N: falta o sinal de igual` | the input is the output of plain `env`; read `/proc/1/environ` or use `env -0` |
 | `nothing was created: say where the value goes, with --store ...` | `nada foi criado: diga para onde o valor vai, com --store ...` | `tokens create` needs one destination; see "Creating projects and service tokens" |
 | `nothing was created: no clipboard program was found ...` | `nada foi criado: não achei um programa de área de transferência ...` | use `--store`, or a pipe with `--reveal` |
 | `nothing was created: FILE already exists, and is not overwritten` | `nada foi criado: FILE já existe, e não é sobrescrito` | choose another path; do not delete the person's file |
