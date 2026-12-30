@@ -123,6 +123,8 @@ type Me struct {
 	Environment string `json:"environment,omitempty"`
 	// Whether the environment is production; nil in a server that does not say.
 	Production *bool `json:"production,omitempty"`
+	// When a service token expires; nil when it never does or the server does not say.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
 
 func (c *Client) Me(ctx context.Context) (m Me, err error) {

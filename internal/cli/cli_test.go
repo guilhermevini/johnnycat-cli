@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zalando/go-keyring"
 
@@ -28,8 +29,9 @@ type fake struct {
 	calls      []string
 	langs      []string // Accept-Language of each call
 	readOnly   bool
-	production []string // nil is a server without the mark
-	status     int      // when set, every call is answered with it
+	production []string   // nil is a server without the mark
+	status     int        // when set, every call is answered with it
+	expires    *time.Time // when the service token expires; nil is one that never does
 }
 
 func newFake(t *testing.T) *fake {
@@ -74,6 +76,9 @@ func newFake(t *testing.T) *fake {
 			me := map[string]any{"type": "service", "name": "ci", "project_id": "id1", "project": "api", "environment": "prd"}
 			if f.production != nil {
 				me["production"] = slices.Contains(f.production, "prd")
+			}
+			if f.expires != nil {
+				me["expires_at"] = f.expires
 			}
 			put(me)
 		case r.URL.Path == "/api/v1/me":

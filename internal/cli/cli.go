@@ -318,6 +318,10 @@ func (a *app) whoamiCmd() *cobra.Command {
 			}()
 			if me.Type == "service" {
 				fmt.Fprint(a.out, tr.WhoamiService.Sprintf(me.Name, me.Project, me.Environment, c.Host))
+				if me.ExpiresAt != nil {
+					// Whole days left, rounded down: "0 days" is a token in its last day.
+					fmt.Fprint(a.out, tr.WhoamiExpires.Sprintf(me.ExpiresAt.Local().Format("2006-01-02"), int(time.Until(*me.ExpiresAt).Hours()/24)))
+				}
 			} else {
 				fmt.Fprintf(a.out, "%s <%s> (%s)\n", me.Name, me.Email, c.Host)
 			}

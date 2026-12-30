@@ -193,7 +193,7 @@ On a server where the person wants the token to stay, it can be stored for the a
 johnnycat setup --token < /path/to/token-file
 ```
 
-After that, commands in that folder work without `JOHNNYCAT_TOKEN`, and `johnnycat whoami --json` shows `"token_source": "folder"`. The person provides the token file or types the value at the prompt. Never put the token on the command line, in `echo`, or in a file inside the repository, and never read the token file yourself.
+After that, commands in that folder work without `JOHNNYCAT_TOKEN`, and `johnnycat whoami --json` shows `"token_source": "folder"` and, for a token that expires, the date in `expires_at`. The person provides the token file or types the value at the prompt. Never put the token on the command line, in `echo`, or in a file inside the repository, and never read the token file yourself.
 
 `johnnycat run` keeps an encrypted copy of the last secrets read and uses it when the server cannot be reached, with a warning that starts with "Warning: using the copy of the secrets" ("Aviso: usando a cópia dos secrets"). Tell the person when you see it: the values may be out of date. A refused token (401, 403) is never worked around, and it deletes the copy. `--no-fallback` turns the copy off.
 

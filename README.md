@@ -52,7 +52,7 @@ johnnycat run -- npm start      # run with the secrets in the environment
 | `secrets import FILE` | sets everything from a `.env` or JSON file |
 | `secrets download -f env\|docker\|json\|yaml` | exports; `--nested` nests JSON and YAML at `__` |
 | `secrets diff [ENV] OTHER` | compares two environments, without values |
-| `projects`, `whoami`, `logout` | |
+| `projects`, `whoami`, `logout` | `whoami` also says when the service token in use expires (`expires_at` in `--json`) |
 
 In an environment that inherits from another project's environment, `run` and `secrets download` deliver the inherited values too, and `secrets` and `secrets diff` say where each value comes from (`origin` and `inherited_from` in `--json`).
 
