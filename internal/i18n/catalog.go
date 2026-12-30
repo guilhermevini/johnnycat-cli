@@ -72,6 +72,13 @@ var T = struct {
 
 	// JSON file
 	JSONSyntax, JSONRoot, JSONBadKey, JSONDigit, JSONLong, JSONCollision Msg
+
+	// update
+	UpdateShort, UpdateLong, FlagUpdateCheck, FlagUpdateVersion     Msg
+	UpdateCurrent, UpdateAvailable, UpdateDownloading, UpdateDone   Msg
+	UpdateBadURL, UpdateBadVersion, UpdateDev, UpdateNoLatest       Msg
+	UpdateDownloadFailed, UpdateNoSum, UpdateBadSum, UpdateNoBinary Msg
+	UpdateNoPermission, UpdateBroken                                Msg
 }{
 	ErrorLine: Msg{
 		PT: "erro: %v",
@@ -761,5 +768,78 @@ Comparing values takes a person's login: a service token reaches a single enviro
 	JSONCollision: Msg{
 		PT: "%q e %q virariam o mesmo nome, %s",
 		EN: "%q and %q would become the same name, %s",
+	},
+
+	UpdateShort: Msg{
+		PT: "Atualiza o johnnycat para a versão mais recente",
+		EN: "Update johnnycat to the latest version",
+	},
+	UpdateLong: Msg{
+		PT: "Baixa a versão mais recente das Releases, confere a soma SHA-256 e troca o binário em uso.\nNada é trocado se a soma não conferir ou se o binário novo não rodar. O comando não chama sudo.",
+		EN: "Download the latest version from the Releases, check its SHA-256 sum and replace the binary in use.\nNothing is replaced if the sum does not match or if the new binary does not run. The command never calls sudo.",
+	},
+	FlagUpdateCheck: Msg{
+		PT: "só diz se há versão nova, sem baixar nem trocar nada",
+		EN: "only tell whether there is a new version, without downloading or replacing anything",
+	},
+	FlagUpdateVersion: Msg{
+		PT: "versão a instalar, como 0.5.2, inclusive uma anterior (padrão: a mais recente)",
+		EN: "version to install, such as 0.5.2, an earlier one included (default: the latest)",
+	},
+	UpdateCurrent: Msg{
+		PT: "johnnycat %s já é a versão mais recente.",
+		EN: "johnnycat %s is already the latest version.",
+	},
+	UpdateAvailable: Msg{
+		PT: "Versão instalada: %s. Mais recente: %s. Rode `johnnycat update` para atualizar.",
+		EN: "Installed version: %s. Latest: %s. Run `johnnycat update` to update.",
+	},
+	UpdateDownloading: Msg{
+		PT: "Baixando johnnycat %s...",
+		EN: "Downloading johnnycat %s...",
+	},
+	UpdateDone: Msg{
+		PT: "johnnycat atualizado de %s para %s em %s",
+		EN: "johnnycat updated from %s to %s at %s",
+	},
+	UpdateBadURL: Msg{
+		PT: "JOHNNYCAT_RELEASES_URL precisa começar com https://, e o download não pode sair do HTTPS",
+		EN: "JOHNNYCAT_RELEASES_URL must start with https://, and the download cannot leave HTTPS",
+	},
+	UpdateBadVersion: Msg{
+		PT: "versão inválida %q; use o formato 0.5.2",
+		EN: "invalid version %q; use the form 0.5.2",
+	},
+	UpdateDev: Msg{
+		PT: "este binário (%s) não veio de uma release; informe a versão com --version",
+		EN: "this binary (%s) did not come from a release; give the version with --version",
+	},
+	UpdateNoLatest: Msg{
+		PT: "não foi possível descobrir a versão mais recente em %s: %v",
+		EN: "could not find out the latest version at %s: %v",
+	},
+	UpdateDownloadFailed: Msg{
+		PT: "não foi possível baixar %s: %v. Nada foi trocado",
+		EN: "could not download %s: %v. Nothing was replaced",
+	},
+	UpdateNoSum: Msg{
+		PT: "checksums.txt não tem a soma de %s; nada foi trocado",
+		EN: "checksums.txt does not have the sum for %s; nothing was replaced",
+	},
+	UpdateBadSum: Msg{
+		PT: "a soma SHA-256 de %s não confere; nada foi trocado",
+		EN: "the SHA-256 sum of %s does not match; nothing was replaced",
+	},
+	UpdateNoBinary: Msg{
+		PT: "o arquivo %s não tem o binário do johnnycat; nada foi trocado",
+		EN: "the file %s does not have the johnnycat binary; nothing was replaced",
+	},
+	UpdateNoPermission: Msg{
+		PT: "sem permissão para escrever em %s. Rode `sudo johnnycat update`, ou reinstale em outra pasta com JOHNNYCAT_INSTALL_DIR",
+		EN: "no permission to write to %s. Run `sudo johnnycat update`, or reinstall in another folder with JOHNNYCAT_INSTALL_DIR",
+	},
+	UpdateBroken: Msg{
+		PT: "o binário baixado não rodou nesta máquina; a versão instalada continua a mesma",
+		EN: "the downloaded binary did not run on this machine; the installed version stays the same",
 	},
 }

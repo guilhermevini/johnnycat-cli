@@ -86,6 +86,7 @@ func (a *app) printJSON(v any) error {
 func Main() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	sweep()
 	a := &app{in: bufio.NewReader(os.Stdin), out: os.Stdout, err: os.Stderr}
 	err := newRoot(a).ExecuteContext(ctx)
 	if err == nil {
@@ -126,7 +127,7 @@ func newRoot(a *app) *cobra.Command {
 	f.StringVar(&a.host, "host", "", tr.FlagHost.String())
 	f.StringVarP(&a.project, "project", "p", "", tr.FlagProject.String())
 	f.StringVarP(&a.env, "env", "e", "", tr.FlagEnv.String())
-	root.AddCommand(a.loginCmd(), a.logoutCmd(), a.whoamiCmd(), a.projectsCmd(), a.setupCmd(), a.initCmd(), a.runCmd(), a.secretsCmd())
+	root.AddCommand(a.loginCmd(), a.logoutCmd(), a.whoamiCmd(), a.projectsCmd(), a.setupCmd(), a.initCmd(), a.runCmd(), a.secretsCmd(), a.updateCmd())
 	return root
 }
 

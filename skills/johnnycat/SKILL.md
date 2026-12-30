@@ -31,6 +31,7 @@ johnnycat projects --json   # projects and environments the account can reach
 
 - **CLI not installed:** show the install command and let the person run it:
   `curl -Ls https://cli.johnnycat.net/install.sh | sh`
+- **"unknown command" or a missing flag**: the CLI may be old. `johnnycat update --check --json` shows `current` and `latest` (from 0.6.0 on; before that, the install command updates). Updating replaces a program on the person's machine: suggest `johnnycat update` and let them run it.
 - **"you are not signed in to ..."**: ask the person to run `johnnycat login` in their terminal. The login opens the browser and they are the one who approves.
 - **"no project set"**: the folder has no `.johnnycat.yaml`. Without an interactive terminal, `setup` needs both names:
   `johnnycat setup --project NAME --env dev`

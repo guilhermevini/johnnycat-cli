@@ -14,6 +14,16 @@ On macOS and Linux:
 
 The [script](install.sh) downloads the binary from the [Releases](https://github.com/guilhermevini/johnnycat-cli/releases), checks the SHA-256 sum and installs to `/usr/local/bin` or, without permission, to `~/.local/bin`. It does not call `sudo`. `JOHNNYCAT_VERSION=0.1.0` chooses the version and `JOHNNYCAT_INSTALL_DIR` the folder. For Windows, download the `.zip` from the Releases.
 
+To update, from version 0.6.0 on:
+
+```sh
+johnnycat update            # downloads the latest version, checks its SHA-256 sum and replaces the binary
+johnnycat update --check    # only tells whether there is a new version
+johnnycat update --version 0.5.2   # a specific version, an earlier one included
+```
+
+Nothing is replaced if the sum does not match or if the new binary does not run. The command does not call `sudo`: where the binary sits in a folder you cannot write to, it says so and stops. No other command checks for new versions. Earlier versions update by running the installation line again.
+
 With Go: `go install github.com/guilhermevini/johnnycat-cli@latest` (the binary comes out as `johnnycat-cli` and points to `localhost`; see [Configuration](#configuration)).
 
 ## Usage
