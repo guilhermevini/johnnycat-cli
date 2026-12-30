@@ -62,6 +62,23 @@ In an environment that inherits from another project's environment, `run` and `s
 
 `tokens create` never prints the value unless asked to. It needs one destination: `--store` (this folder), `--copy` (the clipboard), `-o FILE` (a new file only your user reads) or `--reveal` (standard output, to pipe into another command such as `gh secret set`). The token is read-only and lasts 90 days unless `--write` and `--expires` say otherwise, and production asks for confirmation. These commands take the login of a person: an admin for tokens, a developer for projects.
 
+```sh
+# a new project, linked to this folder
+johnnycat projects create billing
+johnnycat setup --project billing --env dev
+
+# a token for GitHub Actions, straight into the repository's secrets
+johnnycat tokens create ci -e prd --reveal | gh secret set JOHNNYCAT_TOKEN
+
+# a token for a server, stored for the application's folder over SSH
+johnnycat tokens create deploy -e prd --reveal | ssh deploy@server 'cd /srv/app && johnnycat setup --token'
+
+# replace a token before it expires, then revoke the old one
+johnnycat tokens                                   # expiry and last use of each
+johnnycat tokens create deploy-2028 -e prd --reveal | ssh deploy@server 'cd /srv/app && johnnycat setup --token'
+johnnycat tokens revoke deploy
+```
+
 The [CLI reference](https://johnnycat.net/en/docs/cli/) covers programs that only read a file, importing JSON, comparing environments, confirmation, `--json` output and what happens without a connection.
 
 ## CI, servers and agents

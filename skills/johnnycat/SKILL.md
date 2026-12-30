@@ -37,6 +37,7 @@ johnnycat projects --json   # projects and environments the account can reach
   `johnnycat setup --project NAME --env dev`
   The file it writes has no secrets and can go to Git.
 - **The folder has a `.env`** (or an `appsettings.json`) and is not using johnnycat yet: see "Starting a project" below.
+- **The project does not exist yet** (`project "x" not found`, and it is not in `johnnycat projects --json`): if the person asked for a new project, create it as in "Creating projects and service tokens". Do not create one to get around a typo: check the name with them first.
 
 The default environment is the one in `.johnnycat.yaml`. `-e` switches it for a single command, and `-p` switches the project.
 
@@ -47,6 +48,13 @@ The default environment is the one in `.johnnycat.yaml`. `-e` switches it for a 
 ```sh
 johnnycat init --project NAME --env dev --yes --json
 johnnycat init --project NAME --env dev --yes --json --from appsettings.json
+```
+
+For an application that has no project in johnnycat yet, create the project first, when the person asks for it, and then link the folder:
+
+```sh
+johnnycat projects create NAME --json
+johnnycat init --project NAME --env dev --yes --json
 ```
 
 - Do not open the file to look at it. The command reads it, and the output has only the names.
@@ -133,7 +141,7 @@ Removing does not erase the history: the previous versions remain in the dashboa
 
 ## CI and servers
 
-In a pipeline and on a server there is no login. The person creates a service token in the dashboard, stores it in the platform's secret store and exposes it as `JOHNNYCAT_TOKEN`. The token already defines the project and the environment, so there is no need for `setup`, `-p` or `-e`.
+In a pipeline and on a server there is no login: the machine uses a service token. The person creates it in the dashboard, or asks you to create it (see "Creating projects and service tokens"); it is kept in the platform's secret store and exposed as `JOHNNYCAT_TOKEN`. The token already defines the project and the environment, so there is no need for `setup`, `-p` or `-e`.
 
 ```yaml
 - run: curl -Ls https://cli.johnnycat.net/install.sh | sh
@@ -225,6 +233,70 @@ The token is read-only and expires in 90 days; `--write` and `--expires 7|30|90|
 
 A refusal with `forbidden` means the person is not an admin of the workspace: tell them, do not look for another way.
 
+### Examples
+
+A new service, from nothing to running with its own token on this machine:
+
+```sh
+johnnycat projects create billing --json
+johnnycat init --project billing --env dev --yes --json
+johnnycat tokens create local -e dev --store --json
+johnnycat run -- npm start
+```
+
+A token for a GitHub Actions workflow. The value goes from one command to the other and is never in the output you read:
+
+```sh
+johnnycat tokens create ci -p billing -e prd --yes --reveal | gh secret set JOHNNYCAT_TOKEN
+gh secret list        # names only: confirms it is there
+```
+
+A token for a server the person reaches over SSH, stored for the application's folder there:
+
+```sh
+johnnycat tokens create deploy -p billing -e prd --yes --reveal | ssh deploy@server 'cd /srv/app && johnnycat setup --token'
+ssh deploy@server 'cd /srv/app && johnnycat whoami --json'    # token_source "folder", name "deploy"
+```
+
+If the command after the `|` fails, the token exists and its value is lost. Say so, revoke it and start again:
+
+```sh
+johnnycat tokens revoke deploy -p billing --yes --json
+```
+
+Replacing a token that is about to expire, without a moment in which the deploy has none. The new one has another name, and the old one is revoked only after the new one is seen working:
+
+```sh
+johnnycat tokens --json -p billing                     # expires_at and last_used_at of each
+johnnycat tokens create deploy-2028 -p billing -e prd --yes --reveal | ssh deploy@server 'cd /srv/app && johnnycat setup --token'
+ssh deploy@server 'cd /srv/app && johnnycat whoami --json'
+johnnycat tokens revoke deploy -p billing --yes --json
+```
+
+Finding tokens nobody uses, to suggest revoking them. The list has `last_used_at` (null when never used); revoke only what the person picks:
+
+```sh
+johnnycat tokens --json -p billing
+```
+
+What `tokens create --json` answers, with `--store`. There is no `token` key unless `--reveal` was given:
+
+```json
+{
+  "can_write": false,
+  "delivered": "folder",
+  "environment": "prd",
+  "expires_at": "2027-03-30T17:20:11Z",
+  "id": "448a8d8d-d674-4e47-b100-92cd3f298c68",
+  "name": "deploy",
+  "path": "/srv/app",
+  "project": "billing",
+  "project_id": "PGK37EDXIMNQDQWZ7FFHTJTHH4"
+}
+```
+
+`delivered` is `folder`, `clipboard`, `file` or `stdout`. With `--reveal --json` the document includes `token`: do not use the two together unless the output goes into a pipe.
+
 ## Errors
 
 Errors go to standard error, with a non-zero exit code, and say what to do.
@@ -248,6 +320,13 @@ The texts follow the system language and may come in Portuguese. Commands, flags
 | `more than one workspace has the project "x"` | `mais de um workspace tem o projeto "x"` | use the id shown in `johnnycat projects` |
 | `the token in JOHNNYCAT_TOKEN is only valid for p/e` | `o token em JOHNNYCAT_TOKEN só vale para p/e` | the service token belongs to another environment; do not try to work around it |
 | `This workspace requires two-step verification…` | `Este workspace exige a verificação em duas etapas…` | the workspace owner requires it and the person has not turned it on; tell them to do it in the dashboard, on the Account page. You cannot do it for them. |
+| `nothing was created: say where the value goes, with --store ...` | `nada foi criado: diga para onde o valor vai, com --store ...` | `tokens create` needs one destination; see "Creating projects and service tokens" |
+| `nothing was created: no clipboard program was found ...` | `nada foi criado: não achei um programa de área de transferência ...` | use `--store`, or a pipe with `--reveal` |
+| `nothing was created: FILE already exists, and is not overwritten` | `nada foi criado: FILE já existe, e não é sobrescrito` | choose another path; do not delete the person's file |
+| `this command takes a person's login, and a service token is in use` | `esse comando é para o login de uma pessoa, e um service token está em uso` | `JOHNNYCAT_TOKEN` holds a service token; the person runs `johnnycat login` and the command runs without the variable |
+| `you are in more than one workspace: pass --workspace (A, B)` | `você está em mais de um workspace: informe --workspace (A, B)` | ask the person which one and pass `--workspace` |
+| `more than one service token is named "x"; none was revoked ...` | `mais de um service token se chama "x"; nenhum foi revogado ...` | confirm with the person and pass the id, or `-e` |
+| `no service token "x" in p` | `nenhum service token "x" em p` | see the names in `johnnycat tokens --json` |
 | `... needs confirmation: run the command again with --yes` | `... exige confirmação: repita o comando com --yes` | follow "Removing and touching production" |
 
 A permission error means that the person's role or the token does not allow the action. Tell them; do not look for another way.
