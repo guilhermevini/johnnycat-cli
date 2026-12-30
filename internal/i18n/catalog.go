@@ -17,6 +17,7 @@ var T = struct {
 	LoginShort, LoginApprove, LoginCancelled, LoginNoKeyring, LoginDone Msg
 	LogoutShort, LogoutNotSignedIn, LogoutNotRevoked, LogoutDone        Msg
 	WhoamiShort, WhoamiService, WhoamiFromEnv, WhoamiFromFolder         Msg
+	WhoamiExpires                                                       Msg
 	LogoutFolder                                                        Msg
 	FlagSetupToken, TokenPrompt, TokenEmpty, TokenNotService            Msg
 	TokenStored                                                         Msg
@@ -218,6 +219,10 @@ var T = struct {
 	WhoamiService: Msg{
 		PT: "service token %q em %s/%s (%s)\n",
 		EN: "service token %q in %s/%s (%s)\n",
+	},
+	WhoamiExpires: Msg{
+		PT: "vence em %s (faltam %d dias)\n",
+		EN: "expires on %s (%d days left)\n",
 	},
 
 	ProjectsShort: Msg{
