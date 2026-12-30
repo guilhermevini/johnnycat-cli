@@ -95,3 +95,24 @@ func TestRunMount(t *testing.T) {
 	}
 	gone("d.env")
 }
+
+func TestRunMountNested(t *testing.T) {
+	f := setup(t, "dev")
+	f.secrets = map[string]string{"JWT__KEY": "abc", "PORT": "8080"}
+	out, errs, err := both(t, false, "", "run", "--mount", "appsettings.json", "--nested", "--", "cat", "appsettings.json")
+	if err != nil || !strings.Contains(out, "\"JWT\": {\n    \"KEY\": \"abc\"\n  }") || !strings.Contains(out, `"PORT": "8080"`) {
+		t.Fatal(out, errs, err)
+	}
+	// A conflict runs nothing and leaves no file.
+	f.secrets["JWT"] = "x"
+	if out, _, err = both(t, false, "", "run", "--mount", "appsettings.json", "--nested", "--", "echo", "ran"); err == nil || strings.Contains(out, "ran") {
+		t.Fatal(out, err)
+	}
+	if _, err := os.Lstat("appsettings.json"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("file left behind", err)
+	}
+	n := len(f.calls)
+	if _, _, err = both(t, false, "", "run", "--mount", "app.env", "--nested", "--", "true"); err == nil || len(f.calls) != n {
+		t.Fatal(err)
+	}
+}

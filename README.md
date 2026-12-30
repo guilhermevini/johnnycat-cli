@@ -40,6 +40,7 @@ johnnycat run -- npm start      # run with the secrets in the environment
 | --- | --- |
 | `run [-e prd] -- cmd` | runs the command; `--command '...'` uses the shell |
 | `run --mount FILE -- cmd` | hands the secrets over as a temporary file instead |
+| `run --mount appsettings.json --nested -- cmd` | same, splitting names at `__` into nested JSON or YAML |
 | `secrets [--show]` | lists names; `--show` includes the values |
 | `secrets get NAME` | writes one value |
 | `secrets set NAME` | asks for the value without showing it, or reads it from standard input |
@@ -49,9 +50,11 @@ johnnycat run -- npm start      # run with the secrets in the environment
 | `setup` | only links the folder to a project and environment |
 | `setup --token` | stores a service token for the folder, on a server |
 | `secrets import FILE` | sets everything from a `.env` or JSON file |
-| `secrets download -f env\|docker\|json\|yaml` | exports |
+| `secrets download -f env\|docker\|json\|yaml` | exports; `--nested` nests JSON and YAML at `__` |
 | `secrets diff [ENV] OTHER` | compares two environments, without values |
 | `projects`, `whoami`, `logout` | |
+
+In an environment that inherits from another project's environment, `run` and `secrets download` deliver the inherited values too, and `secrets` and `secrets diff` say where each value comes from (`origin` and `inherited_from` in `--json`).
 
 The [CLI reference](https://johnnycat.net/en/docs/cli/) covers programs that only read a file, importing JSON, comparing environments, confirmation, `--json` output and what happens without a connection.
 

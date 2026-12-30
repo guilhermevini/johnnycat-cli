@@ -76,6 +76,10 @@ johnnycat run --mount config.json -- ./app
 
 The file exists only while the command runs, is a pipe with nothing written to disk (Linux and macOS) and is removed at the end. Do not open it yourself: reading it prints the values. `--mount` refuses a path that already exists, so pick a name that is free, and with it the values are not in the environment variables. It does not work for a container reading through a bind mount, nor on Windows.
 
+For a program that reads a tree, like .NET's `appsettings.json`, add `--nested` (JSON and YAML only): `DB__HOST` becomes `{"DB": {"HOST": "…"}}`. Every value stays text, and a name that is both a value and a group (`DB` and `DB__HOST`) makes the command stop.
+
+An environment may inherit secrets from an environment of another project. `johnnycat secrets --json` marks each one with `origin` (`own` or `inherited`) and `inherited_from`. An inherited secret cannot be changed or deleted from here: `secrets delete` refuses it. Change it in the project it comes from, or `secrets set` the same name here to give this environment a value of its own.
+
 To check a secret without revealing the value, look only at whether it exists and at its size:
 
 ```sh

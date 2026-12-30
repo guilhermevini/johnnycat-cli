@@ -41,6 +41,7 @@ var T = struct {
 	RunUse, RunShort, RunLong, RunExample, RunNeedCommand              Msg
 	FlagMount, FlagMountFormat, MountExists                            Msg
 	MountUnsupported, MountFormatAlone                                 Msg
+	FlagNested, NestedAlone, NestedFormat, NestedConflict              Msg
 	FlagFallback, FlagNoFallback, FlagFallbackOnly, FlagFallbackMaxAge Msg
 	FallbackUsing, FallbackNone, FallbackUnreadable, FallbackExpired   Msg
 	FallbackNotSaved                                                   Msg
@@ -50,6 +51,7 @@ var T = struct {
 	// secrets
 	SecretsShort, FlagShow, ColName, ColValue, ColVersion              Msg
 	ColChangedBy, ColChangedAt, DateLayout                             Msg
+	ColOrigin, OriginOwn, OriginInherited, DiffInherited               Msg
 	GetUse, GetShort                                                   Msg
 	SetUse, SetShort, SetLong, SetExample, SetBadFormat                Msg
 	ValuePrompt, EmptyStdin                                            Msg
@@ -454,6 +456,22 @@ the environment variables. A file that already exists at that path is never over
 		PT: "formato do arquivo de --mount: %s (padrão: pela extensão, ou env)",
 		EN: "format of the --mount file: %s (default: from the extension, or env)",
 	},
+	FlagNested: Msg{
+		PT: "com json ou yaml, divide cada nome em __ e escreve a estrutura aninhada",
+		EN: "with json or yaml, splits each name at __ and writes the nested structure",
+	},
+	NestedAlone: Msg{
+		PT: "--nested só vale junto com --mount",
+		EN: "--nested only works together with --mount",
+	},
+	NestedFormat: Msg{
+		PT: "--nested vale com os formatos json e yaml",
+		EN: "--nested works with the json and yaml formats",
+	},
+	NestedConflict: Msg{
+		PT: "%s e %s não cabem na mesma estrutura: um é um valor e o outro fica dentro dele",
+		EN: "%s and %s do not fit in the same structure: one is a value and the other goes inside it",
+	},
 	MountExists: Msg{
 		PT: "%s já existe; --mount não sobrescreve arquivos. Escolha outro caminho ou remova o arquivo",
 		EN: "%s already exists; --mount does not overwrite files. Choose another path or remove the file",
@@ -557,6 +575,22 @@ Comparing values takes a person's login: a service token reaches a single enviro
 	ColChangedBy: Msg{
 		PT: "ALTERADO POR",
 		EN: "CHANGED BY",
+	},
+	ColOrigin: Msg{
+		PT: "ORIGEM",
+		EN: "ORIGIN",
+	},
+	OriginOwn: Msg{
+		PT: "próprio",
+		EN: "own",
+	},
+	OriginInherited: Msg{
+		PT: "herdado de %s",
+		EN: "inherited from %s",
+	},
+	DiffInherited: Msg{
+		PT: "em %s, herdado de %s",
+		EN: "in %s, inherited from %s",
 	},
 	ColChangedAt: Msg{
 		PT: "EM",

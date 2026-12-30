@@ -509,7 +509,7 @@ func (a *app) choose(label string, items []string) (int, error) {
 
 func (a *app) runCmd() *cobra.Command {
 	var command, mount, mountFormat string
-	var preserve bool
+	var preserve, nested bool
 	var fb fallbackFlags
 	cmd := &cobra.Command{
 		Use: tr.RunUse.String(), Short: tr.RunShort.String(), Long: tr.RunLong.String(),
@@ -521,6 +521,9 @@ func (a *app) runCmd() *cobra.Command {
 			if mount == "" && mountFormat != "" {
 				return tr.MountFormatAlone.Errorf()
 			}
+			if mount == "" && nested {
+				return tr.NestedAlone.Errorf()
+			}
 			if mount != "" {
 				// Everything that can refuse comes before the values are read.
 				if !canMount {
@@ -531,6 +534,9 @@ func (a *app) runCmd() *cobra.Command {
 				}
 				if !slices.Contains(formats, mountFormat) {
 					return tr.BadFormat.Errorf(strings.Join(formats, ", "))
+				}
+				if nested && !nestable(mountFormat) {
+					return tr.NestedFormat.Errorf()
 				}
 				if _, err := os.Lstat(mount); err == nil {
 					return tr.MountExists.Errorf(mount)
@@ -548,7 +554,7 @@ func (a *app) runCmd() *cobra.Command {
 			if mount == "" {
 				return execute(args, mergeEnv(os.Environ(), vars, preserve))
 			}
-			text, err := render(mountFormat, vars)
+			text, err := render(mountFormat, vars, nested)
 			if err != nil {
 				return err
 			}
@@ -559,6 +565,7 @@ func (a *app) runCmd() *cobra.Command {
 	fb.add(cmd)
 	cmd.Flags().StringVar(&mount, "mount", "", tr.FlagMount.String())
 	cmd.Flags().StringVar(&mountFormat, "mount-format", "", tr.FlagMountFormat.Sprintf(strings.Join(formats, ", ")))
+	cmd.Flags().BoolVar(&nested, "nested", false, tr.FlagNested.String())
 	cmd.Flags().StringVar(&command, "command", "", tr.FlagCommand.String())
 	cmd.Flags().BoolVar(&preserve, "preserve-env", false, tr.FlagPreserveEnv.String())
 	cmd.Flags().SetInterspersed(false)

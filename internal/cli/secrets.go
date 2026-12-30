@@ -43,7 +43,10 @@ func (a *app) secretsCmd() *cobra.Command {
 		if a.json {
 			list := make([]map[string]any, 0, len(ss))
 			for _, s := range ss {
-				m := map[string]any{"name": s.Name, "version": s.Version, "updated_by": s.UpdatedBy, "updated_at": s.UpdatedAt}
+				m := map[string]any{"name": s.Name, "version": s.Version, "updated_by": s.UpdatedBy, "updated_at": s.UpdatedAt, "origin": "own"}
+				if s.InheritedFrom != "" {
+					m["origin"], m["inherited_from"] = "inherited", s.InheritedFrom
+				}
 				if show {
 					m["value"] = s.Value
 				}
@@ -55,9 +58,19 @@ func (a *app) secretsCmd() *cobra.Command {
 		if show {
 			head = slices.Insert(head, 1, tr.ColValue.String())
 		}
+		// The origin only takes a column where something is inherited.
+		inherits := slices.ContainsFunc(ss, func(s api.Secret) bool { return s.InheritedFrom != "" })
+		if inherits {
+			head = append(head, tr.ColOrigin.String())
+		}
 		rows := [][]string{head}
 		for _, s := range ss {
 			row := []string{s.Name, fmt.Sprint(s.Version), s.UpdatedBy, s.UpdatedAt.Local().Format(tr.DateLayout.String())}
+			if inherits && s.InheritedFrom != "" {
+				row = append(row, tr.OriginInherited.Sprintf(s.InheritedFrom))
+			} else if inherits {
+				row = append(row, tr.OriginOwn.String())
+			}
 			if show {
 				// %q keeps line breaks and terminal escapes from messing up the table.
 				row = slices.Insert(row, 1, fmt.Sprintf("%q", s.Value))
@@ -335,17 +348,21 @@ func (a *app) reportChanges(env string, ch api.Changes) {
 
 func (a *app) downloadCmd() *cobra.Command {
 	var format, output string
+	var nested bool
 	cmd := &cobra.Command{
 		Use: "download", Short: tr.DownloadShort.String(), Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !slices.Contains(formats, format) {
 				return tr.BadFormat.Errorf(strings.Join(formats, ", "))
 			}
+			if nested && !nestable(format) {
+				return tr.NestedFormat.Errorf()
+			}
 			vars, err := a.values(cmd.Context())
 			if err != nil {
 				return err
 			}
-			text, err := render(format, vars)
+			text, err := render(format, vars, nested)
 			if err != nil {
 				return err
 			}
@@ -362,6 +379,7 @@ func (a *app) downloadCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVarP(&format, "format", "f", "env", strings.Join(formats, ", "))
 	cmd.Flags().StringVarP(&output, "output", "o", "", tr.FlagOutput.String())
+	cmd.Flags().BoolVar(&nested, "nested", false, tr.FlagNested.String())
 	return cmd
 }
 
@@ -384,17 +402,66 @@ func writePrivate(path, text string) error {
 
 var formats = []string{"env", "docker", "json", "yaml"}
 
-func render(format string, vars map[string]string) (string, error) {
+// nestable says whether --nested can be used with the format, which is known
+// before any value is read.
+func nestable(format string) bool { return format == "json" || format == "yaml" }
+
+// nest splits each name at "__" and builds the structure that results, the way
+// back from the import of a nested JSON. Every value stays text. A name with an
+// empty part ("__X", "A____B") is not split. A name that is both a value and
+// the start of another has no place in the structure and is refused.
+func nest(vars map[string]string) (map[string]any, error) {
+	root := map[string]any{}
+	leaf := map[string]string{}  // path of a value -> its name
+	owner := map[string]string{} // path of an object -> the first name inside it
+	for _, name := range slices.Sorted(maps.Keys(vars)) {
+		parts := strings.Split(name, "__")
+		if slices.Contains(parts, "") {
+			parts = []string{name}
+		}
+		node, path := root, ""
+		for i, part := range parts {
+			path += "\x00" + part
+			if i == len(parts)-1 {
+				if other, taken := owner[path]; taken {
+					return nil, tr.NestedConflict.Errorf(name, other)
+				}
+				node[part], leaf[path] = vars[name], name
+				break
+			}
+			if other, taken := leaf[path]; taken {
+				return nil, tr.NestedConflict.Errorf(other, name)
+			}
+			next, ok := node[part].(map[string]any)
+			if !ok {
+				next = map[string]any{}
+				node[part], owner[path] = next, name
+			}
+			node = next
+		}
+	}
+	return root, nil
+}
+
+func render(format string, vars map[string]string, nested bool) (string, error) {
+	var doc any = vars
+	if nested {
+		tree, err := nest(vars)
+		if err != nil {
+			return "", err
+		}
+		doc = tree
+	}
 	switch format {
 	case "json":
 		var b strings.Builder
 		enc := json.NewEncoder(&b)
 		enc.SetEscapeHTML(false) // keeps & < > readable in URLs
 		enc.SetIndent("", "  ")
-		err := enc.Encode(vars)
+		err := enc.Encode(doc)
 		return b.String(), err
 	case "yaml":
-		b, err := yaml.Marshal(vars)
+		b, err := yaml.Marshal(doc)
 		return string(b), err
 	case "docker":
 		// `docker --env-file` does not understand quotes or multi-line values.
