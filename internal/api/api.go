@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -120,6 +121,8 @@ type Me struct {
 	ProjectID   string `json:"project_id,omitempty"`
 	Project     string `json:"project,omitempty"`
 	Environment string `json:"environment,omitempty"`
+	// Whether the environment is production; nil in a server that does not say.
+	Production *bool `json:"production,omitempty"`
 }
 
 func (c *Client) Me(ctx context.Context) (m Me, err error) {
@@ -164,6 +167,17 @@ type Project struct {
 	WorkspaceID   string   `json:"workspace_id"`
 	WorkspaceName string   `json:"workspace_name"`
 	Environments  []string `json:"environments"`
+	// Which environments are production; nil in a server that does not say.
+	Production []string `json:"production"`
+}
+
+// IsProduction is nil when the server does not say.
+func (p Project) IsProduction(env string) *bool {
+	if p.Production == nil {
+		return nil
+	}
+	v := slices.Contains(p.Production, env)
+	return &v
 }
 
 func (c *Client) Projects(ctx context.Context) ([]Project, error) {
@@ -174,7 +188,11 @@ func (c *Client) Projects(ctx context.Context) ([]Project, error) {
 
 // Env points to an environment of a project.
 // Project is the project name, when already known; it is used only in messages.
-type Env struct{ ProjectID, Name, Project string }
+// Production is nil when it was not asked yet or the server does not say.
+type Env struct {
+	ProjectID, Name, Project string
+	Production               *bool
+}
 
 func (e Env) path() string {
 	return "/projects/" + url.PathEscape(e.ProjectID) + "/environments/" + url.PathEscape(e.Name) + "/secrets"

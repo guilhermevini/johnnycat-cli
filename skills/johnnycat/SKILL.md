@@ -114,7 +114,7 @@ becomes `LOGGING__LOGLEVEL__DEFAULT` and `CORS__ORIGINS__0`. Numbers and boolean
 
 ## Removing and touching production
 
-`secrets delete` always asks for confirmation. `secrets set` and `secrets import` ask when the environment is a production one, that is, when the name starts with `prd` or `prod`. You have no interactive terminal, so the CLI refuses with "needs confirmation: run the command again with --yes".
+`secrets delete` always asks for confirmation. `secrets set` and `secrets import` ask when the environment is marked as production in the dashboard, whatever its name. You have no interactive terminal, so the CLI refuses with "needs confirmation: run the command again with --yes".
 
 The `--yes` is the person's confirmation, not yours. Before using it:
 

@@ -630,8 +630,8 @@ Comparing values takes a person's login: a service token reaches a single enviro
 		EN: "%s has no variables",
 	},
 	ConfirmHelp: Msg{
-		PT: "Remover sempre pede confirmação; gravar pede em ambientes de produção (prd, prod...).\nSem terminal interativo, como em scripts e agentes, é preciso passar --yes.",
-		EN: "Removing always asks for confirmation. Setting asks in production environments (prd, prod...).\nWithout an interactive terminal, as in scripts and agents, you must pass --yes.",
+		PT: "Remover sempre pede confirmação; gravar pede em ambientes marcados como produção no painel.\nSem terminal interativo, como em scripts e agentes, é preciso passar --yes.",
+		EN: "Removing always asks for confirmation. Setting asks in environments marked as production in the dashboard.\nWithout an interactive terminal, as in scripts and agents, you must pass --yes.",
 	},
 	FlagYes: Msg{
 		PT: "não pede confirmação",

@@ -90,7 +90,7 @@ func (a *app) target(ctx context.Context, c *api.Client) (api.Env, error) {
 			if (project != "" && project != me.Project && project != me.ProjectID) || (env != "" && env != me.Environment) {
 				return api.Env{}, tr.TokenScope.Errorf(me.Project, me.Environment)
 			}
-			return api.Env{ProjectID: me.ProjectID, Name: me.Environment, Project: me.Project}, nil
+			return api.Env{ProjectID: me.ProjectID, Name: me.Environment, Project: me.Project, Production: me.Production}, nil
 		}
 	}
 	file, err := readProject()
@@ -112,7 +112,7 @@ func (a *app) target(ctx context.Context, c *api.Client) (api.Env, error) {
 		return api.Env{}, err
 	}
 	p, err := findProject(ps, project)
-	return api.Env{ProjectID: p.ID, Name: env, Project: p.Slug}, err
+	return api.Env{ProjectID: p.ID, Name: env, Project: p.Slug, Production: p.IsProduction(env)}, err
 }
 
 func (a *app) connect(ctx context.Context) (*api.Client, api.Env, error) {

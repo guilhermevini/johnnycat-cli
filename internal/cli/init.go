@@ -118,9 +118,9 @@ func (a *app) initCmd() *cobra.Command {
 			if len(set) == 0 {
 				fmt.Fprintln(a.err, tr.ImportEmpty.Sprintf(file))
 			} else {
-				t := api.Env{ProjectID: p.ID, Name: env, Project: p.Slug}
+				t := api.Env{ProjectID: p.ID, Name: env, Project: p.Slug, Production: p.IsProduction(env)}
 				ok := yes
-				if !ok && isProd(env) {
+				if !ok && isProd(t) {
 					// In production the usual confirmation, with the names, is the question.
 					if ok, err = a.confirmed(cmd, c, t, set, nil); err != nil {
 						return err

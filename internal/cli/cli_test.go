@@ -22,12 +22,13 @@ import (
 
 type fake struct {
 	*httptest.Server
-	secrets  map[string]string
-	envs     map[string]map[string]string // per environment, when a test needs more than one
-	calls    []string
-	langs    []string // Accept-Language of each call
-	readOnly bool
-	status   int // when set, every call is answered with it
+	secrets    map[string]string
+	envs       map[string]map[string]string // per environment, when a test needs more than one
+	calls      []string
+	langs      []string // Accept-Language of each call
+	readOnly   bool
+	production []string // nil is a server without the mark
+	status     int      // when set, every call is answered with it
 }
 
 func newFake(t *testing.T) *fake {
@@ -69,12 +70,20 @@ func newFake(t *testing.T) *fake {
 		}
 		switch {
 		case r.URL.Path == "/api/v1/me" && auth == "Bearer svc":
-			put(map[string]string{"type": "service", "name": "ci", "project_id": "id1", "project": "api", "environment": "prd"})
+			me := map[string]any{"type": "service", "name": "ci", "project_id": "id1", "project": "api", "environment": "prd"}
+			if f.production != nil {
+				me["production"] = slices.Contains(f.production, "prd")
+			}
+			put(me)
 		case r.URL.Path == "/api/v1/me":
 			put(map[string]string{"type": "user", "name": "Ana", "email": "ana@x.com"})
 		case r.URL.Path == "/api/v1/projects":
+			api := map[string]any{"id": "id1", "slug": "api", "workspace_name": "Acme", "environments": []string{"dev", "prd"}}
+			if f.production != nil {
+				api["production"] = f.production
+			}
 			put(map[string]any{"projects": []any{
-				map[string]any{"id": "id1", "slug": "api", "workspace_name": "Acme", "environments": []string{"dev", "prd"}},
+				api,
 				map[string]any{"id": "id2", "slug": "web", "workspace_name": "Acme", "environments": []string{"dev"}},
 				map[string]any{"id": "id3", "slug": "web", "workspace_name": "Other", "environments": []string{"dev"}},
 			}})
@@ -337,6 +346,42 @@ func TestConfirm(t *testing.T) {
 	n = patches(f)
 	if out, err := runTTY(t, "s\n", "secrets", "delete", "B", "--json"); err == nil || out != "" || patches(f) != n {
 		t.Fatal(out, err)
+	}
+}
+
+// The mark on the server decides, not the name of the environment.
+func TestConfirmFollowsProductionMark(t *testing.T) {
+	f := newFake(t)
+	f.production = []string{"live"}
+	if err := os.WriteFile(".johnnycat.yaml", []byte("project: id1\nenvironment: live\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{}, {"-p", "api", "-e", "live"}} { // linked folder, and by name
+		n := patches(f)
+		_, err := run(t, "", append([]string{"secrets", "set", "PORT=1"}, args...)...)
+		if err == nil || !strings.Contains(err.Error(), "api/live") || patches(f) != n {
+			t.Fatal(args, err)
+		}
+	}
+	if _, err := run(t, "", "secrets", "set", "PORT=2", "-e", "prd"); err != nil || f.secrets["PORT"] != "2" {
+		t.Fatal("prd is not marked, so it does not ask:", err)
+	}
+
+	// A service token learns it from its own environment.
+	t.Setenv("JOHNNYCAT_TOKEN", "svc")
+	if err := os.Remove(".johnnycat.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(t, "", "secrets", "set", "PORT=3"); err != nil || f.secrets["PORT"] != "3" {
+		t.Fatal(err)
+	}
+	f.production = []string{"prd"}
+	if _, err := run(t, "", "secrets", "set", "PORT=4"); err == nil || f.secrets["PORT"] != "3" {
+		t.Fatal("wrote to production without asking:", err)
+	}
+	f.production = []string{} // nothing marked is an answer, not a missing one
+	if _, err := run(t, "", "secrets", "set", "PORT=5"); err != nil || f.secrets["PORT"] != "5" {
+		t.Fatal(err)
 	}
 }
 

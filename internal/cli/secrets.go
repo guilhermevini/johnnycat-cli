@@ -227,8 +227,14 @@ func (a *app) confirmFlags(cmd *cobra.Command, yes *bool) *cobra.Command {
 	return a.jsonFlag(cmd)
 }
 
-// isProd follows the dashboard rule: prd, prod, production...
-func isProd(env string) bool { return strings.HasPrefix(env, "prd") || strings.HasPrefix(env, "prod") }
+// isProd follows the mark the team gave the environment. A server that does not
+// have it yet goes by the name: prd, prod, production...
+func isProd(t api.Env) bool {
+	if t.Production != nil {
+		return *t.Production
+	}
+	return strings.HasPrefix(t.Name, "prd") || strings.HasPrefix(t.Name, "prod")
+}
 
 // confirm protects against a mistake by whoever operates the terminal. Whoever
 // is not allowed to change is still blocked by the API.
@@ -243,31 +249,34 @@ func (a *app) confirm(cmd *cobra.Command, c *api.Client, t api.Env, set map[stri
 // confirmed tells whether the person agreed. The error is for when there is
 // nobody to ask.
 func (a *app) confirmed(cmd *cobra.Command, c *api.Client, t api.Env, set map[string]string, del []string) (bool, error) {
+	// A linked folder has only the id: the name and the mark come from the server.
+	// Without an answer there is no telling whether it is production, so nothing is written.
+	if t.Project == "" {
+		ps, err := c.Projects(cmd.Context())
+		if err != nil {
+			return false, err
+		}
+		t.Project = t.ProjectID
+		for _, p := range ps {
+			if p.ID == t.ProjectID {
+				t.Project, t.Production = p.Slug, p.IsProduction(t.Name)
+			}
+		}
+	}
 	prompt, required, names := tr.ConfirmSetPrompt, tr.ConfirmSetRequired, slices.Sorted(maps.Keys(set))
 	if len(del) > 0 {
 		prompt, required, names = tr.ConfirmDeletePrompt, tr.ConfirmDeleteRequired, del
-	} else if !isProd(t.Name) {
+	} else if !isProd(t) {
 		return true, nil
-	}
-	project := t.Project
-	if project == "" {
-		project = t.ProjectID
-		if ps, err := c.Projects(cmd.Context()); err == nil {
-			for _, p := range ps {
-				if p.ID == t.ProjectID {
-					project = p.Slug
-				}
-			}
-		}
 	}
 	list := strings.Join(names, ", ")
 	if len(names) > 8 {
 		list = tr.AndMore.Sprintf(strings.Join(names[:8], ", "), len(names)-8)
 	}
 	if a.json || !a.interactive() {
-		return false, required.Errorf(list, project, t.Name)
+		return false, required.Errorf(list, t.Project, t.Name)
 	}
-	return a.ask(prompt.Sprintf(list, project, t.Name), false), nil
+	return a.ask(prompt.Sprintf(list, t.Project, t.Name), false), nil
 }
 
 // ask reads a yes or no; Enter gives the default.
