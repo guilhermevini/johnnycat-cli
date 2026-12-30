@@ -204,6 +204,9 @@ type Secret struct {
 	Version   int       `json:"version"`
 	UpdatedBy string    `json:"updated_by"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Origin is "own" or "inherited"; a server from before inheritance says nothing.
+	Origin        string `json:"origin"`
+	InheritedFrom string `json:"inherited_from"` // "project/environment" of the parent
 }
 
 func (c *Client) Secrets(ctx context.Context, e Env, values bool) ([]Secret, error) {

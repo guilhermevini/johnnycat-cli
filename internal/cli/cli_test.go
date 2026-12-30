@@ -24,6 +24,7 @@ type fake struct {
 	*httptest.Server
 	secrets    map[string]string
 	envs       map[string]map[string]string // per environment, when a test needs more than one
+	inherited  map[string]map[string]string // per environment, name -> parent; nil is a server without inheritance
 	calls      []string
 	langs      []string // Accept-Language of each call
 	readOnly   bool
@@ -119,6 +120,12 @@ func newFake(t *testing.T) *fake {
 			}
 			for k, v := range secrets {
 				s := map[string]any{"name": k, "version": 1}
+				if f.inherited != nil {
+					s["origin"] = "own"
+					if from := f.inherited[strings.Split(r.URL.Path, "/")[6]][k]; from != "" {
+						s["origin"], s["inherited_from"] = "inherited", from
+					}
+				}
 				if r.URL.Query().Get("names_only") == "" {
 					s["value"] = v
 				}

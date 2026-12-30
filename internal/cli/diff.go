@@ -31,9 +31,10 @@ func (a *app) diffCmd() *cobra.Command {
 				return tr.DiffSame.Errorf()
 			}
 			var d api.Comparison
+			var here, there map[string]string // name -> where it is inherited from, or ""
 			if namesOnly {
 				// Names alone come from the two lists: nothing is compared and nothing is recorded.
-				d, err = compareNames(cmd, c, t, other)
+				d, here, there, err = compareNames(cmd, c, t, other)
 			} else {
 				d, err = c.Compare(ctx, t, other)
 			}
@@ -41,11 +42,44 @@ func (a *app) diffCmd() *cobra.Command {
 				return err
 			}
 			differs := len(d.OnlyHere)+len(d.OnlyThere)+len(d.Different) > 0
+			// The comparison is of what each side delivers. Saying which names are
+			// inherited takes the two lists of names, which are not recorded as reads.
+			if here == nil && (differs || a.json) {
+				if here, err = origins(cmd, c, t); err != nil {
+					return err
+				}
+				if there, err = origins(cmd, c, api.Env{ProjectID: t.ProjectID, Name: other}); err != nil {
+					return err
+				}
+			}
+			inherited := func(of map[string]string) map[string]string {
+				out := map[string]string{}
+				for name, from := range of {
+					if from != "" {
+						out[name] = from
+					}
+				}
+				return out
+			}
+			// note adds, to what is said of a name, the sides where it is inherited.
+			note := func(text, name string, sides ...string) string {
+				for _, side := range sides {
+					of := here
+					if side == other {
+						of = there
+					}
+					if from := of[name]; from != "" {
+						text += " (" + tr.DiffInherited.Sprintf(side, from) + ")"
+					}
+				}
+				return text
+			}
 			if a.json {
 				doc := map[string]any{
 					"project_id": t.ProjectID, "environment": t.Name, "with": other,
 					"only_in_environment": d.OnlyHere, "only_in_with": d.OnlyThere,
-					"common": d.Equal + len(d.Different),
+					"common":                   d.Equal + len(d.Different),
+					"inherited_in_environment": inherited(here), "inherited_in_with": inherited(there),
 				}
 				if !namesOnly {
 					doc["different"] = d.Different
@@ -56,13 +90,13 @@ func (a *app) diffCmd() *cobra.Command {
 			} else if differs {
 				rows := [][]string{}
 				for _, n := range d.OnlyHere {
-					rows = append(rows, []string{n, tr.DiffOnlyIn.Sprintf(t.Name)})
+					rows = append(rows, []string{n, note(tr.DiffOnlyIn.Sprintf(t.Name), n, t.Name)})
 				}
 				for _, n := range d.OnlyThere {
-					rows = append(rows, []string{n, tr.DiffOnlyIn.Sprintf(other)})
+					rows = append(rows, []string{n, note(tr.DiffOnlyIn.Sprintf(other), n, other)})
 				}
 				for _, n := range d.Different {
-					rows = append(rows, []string{n, tr.DiffValue.String()})
+					rows = append(rows, []string{n, note(tr.DiffValue.String(), n, t.Name, other)})
 				}
 				slices.SortFunc(rows, func(x, y []string) int { return strings.Compare(x[0], y[0]) })
 				if err := a.table(rows); err != nil {
@@ -83,37 +117,38 @@ func (a *app) diffCmd() *cobra.Command {
 	return a.jsonFlag(cmd)
 }
 
-func compareNames(cmd *cobra.Command, c *api.Client, t api.Env, other string) (d api.Comparison, err error) {
-	names := func(e api.Env) (map[string]bool, error) {
-		ss, err := c.Secrets(cmd.Context(), e, false)
-		set := map[string]bool{}
-		for _, s := range ss {
-			set[s.Name] = true
-		}
-		return set, err
+// origins lists the names of an environment and, for the inherited ones, where
+// they come from. Only names are asked for.
+func origins(cmd *cobra.Command, c *api.Client, e api.Env) (map[string]string, error) {
+	ss, err := c.Secrets(cmd.Context(), e, false)
+	out := map[string]string{}
+	for _, s := range ss {
+		out[s.Name] = s.InheritedFrom
 	}
-	here, err := names(t)
-	if err != nil {
-		return d, err
+	return out, err
+}
+
+func compareNames(cmd *cobra.Command, c *api.Client, t api.Env, other string) (d api.Comparison, here, there map[string]string, err error) {
+	if here, err = origins(cmd, c, t); err != nil {
+		return
 	}
-	there, err := names(api.Env{ProjectID: t.ProjectID, Name: other})
-	if err != nil {
-		return d, err
+	if there, err = origins(cmd, c, api.Env{ProjectID: t.ProjectID, Name: other}); err != nil {
+		return
 	}
 	d.OnlyHere, d.OnlyThere = []string{}, []string{}
 	for n := range here {
-		if there[n] {
+		if _, ok := there[n]; ok {
 			d.Equal++
 		} else {
 			d.OnlyHere = append(d.OnlyHere, n)
 		}
 	}
 	for n := range there {
-		if !here[n] {
+		if _, ok := here[n]; !ok {
 			d.OnlyThere = append(d.OnlyThere, n)
 		}
 	}
 	slices.Sort(d.OnlyHere)
 	slices.Sort(d.OnlyThere)
-	return d, nil
+	return
 }
