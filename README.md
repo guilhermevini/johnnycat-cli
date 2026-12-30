@@ -53,8 +53,14 @@ johnnycat run -- npm start      # run with the secrets in the environment
 | `secrets download -f env\|docker\|json\|yaml` | exports; `--nested` nests JSON and YAML at `__` |
 | `secrets diff [ENV] OTHER` | compares two environments, without values |
 | `projects`, `whoami`, `logout` | `whoami` also says when the service token in use expires (`expires_at` in `--json`) |
+| `projects create NAME` | creates a project, with `--workspace` when you are in more than one |
+| `tokens` | lists the service tokens of the project, without values |
+| `tokens create NAME -e prd --store` | creates a service token and stores it for the folder, without showing it |
+| `tokens revoke NAME` | revokes a service token, after confirming |
 
 In an environment that inherits from another project's environment, `run` and `secrets download` deliver the inherited values too, and `secrets` and `secrets diff` say where each value comes from (`origin` and `inherited_from` in `--json`).
+
+`tokens create` never prints the value unless asked to. It needs one destination: `--store` (this folder), `--copy` (the clipboard), `-o FILE` (a new file only your user reads) or `--reveal` (standard output, to pipe into another command such as `gh secret set`). The token is read-only and lasts 90 days unless `--write` and `--expires` say otherwise, and production asks for confirmation. These commands take the login of a person: an admin for tokens, a developer for projects.
 
 The [CLI reference](https://johnnycat.net/en/docs/cli/) covers programs that only read a file, importing JSON, comparing environments, confirmation, `--json` output and what happens without a connection.
 

@@ -197,7 +197,33 @@ After that, commands in that folder work without `JOHNNYCAT_TOKEN`, and `johnnyc
 
 `johnnycat run` keeps an encrypted copy of the last secrets read and uses it when the server cannot be reached, with a warning that starts with "Warning: using the copy of the secrets" ("Aviso: usando a cópia dos secrets"). Tell the person when you see it: the values may be out of date. A refused token (401, 403) is never worked around, and it deletes the copy. `--no-fallback` turns the copy off.
 
-You do not create the service token: that is done in the dashboard. Never write the token in a repository file or in the pipeline YAML.
+Never write the token in a repository file or in the pipeline YAML.
+
+## Creating projects and service tokens
+
+With the person's login, the CLI creates projects and manages service tokens. A service token gives a machine access to an environment, so **create or revoke one only when the person asks for it**, for the project and environment they named. If they did not say which environment, or whether the token writes, ask.
+
+```sh
+johnnycat projects create NAME --json                 # add --workspace NAME when the person is in more than one
+johnnycat tokens --json                               # names, environments, dates and ids; no values
+johnnycat tokens create NAME -e ENV --store --json    # for this folder: nothing is shown
+johnnycat tokens revoke NAME --yes --json
+```
+
+The value of a new token exists only when it is created, and it must not show up in the conversation. `tokens create` refuses to run without a destination:
+
+- `--store` keeps it for the current folder and links the folder, like `setup --token`. Use it when the token is for this machine.
+- `--copy` sends it to the person's clipboard. Use it when the person will paste it somewhere themselves, and tell them it is there.
+- `-o FILE` writes it to a new file only their user reads, outside the repository. Tell the person where it is. **Never open, print or copy that file**, and never pass it to a command that prints it.
+- `--reveal` prints the value. Use it **only piped straight into the command that stores it**, never alone and never into a file or a variable you read:
+
+```sh
+johnnycat tokens create ci -e prd --yes --reveal | gh secret set JOHNNYCAT_TOKEN
+```
+
+The token is read-only and expires in 90 days; `--write` and `--expires 7|30|90|365|never` change that only when the person asks. A production environment needs `--yes`: pass it only after the person confirmed that environment. `tokens revoke` stops whatever uses the token right away, so confirm the name and the environment with the person first; when the name is repeated, the error lists the ids.
+
+A refusal with `forbidden` means the person is not an admin of the workspace: tell them, do not look for another way.
 
 ## Errors
 

@@ -28,6 +28,23 @@ var T = struct {
 	SetupDone, PromptProject, PromptEnvironment                Msg
 	ChooseEmpty, ChooseNoTerminal                              Msg
 
+	// projects create, tokens
+	ProjectsCreateUse, ProjectsCreateShort, FlagWorkspace, NeedLogin   Msg
+	NoWorkspaces, WorkspaceNotFound, WorkspaceAmbiguous, NeedWorkspace Msg
+	PromptWorkspace, ProjectCreated, NeedProject                       Msg
+	TokensShort, TokensLong, ColEnvironment, ColAccess                 Msg
+	ColExpires, ColLastUsed, AccessRead, AccessWrite, Never            Msg
+	DoesNotExpire, NoTokens                                            Msg
+	TokensCreateUse, TokensCreateShort, TokensCreateLong               Msg
+	FlagTokenWrite, FlagTokenExpires, FlagTokenStore, FlagTokenCopy    Msg
+	FlagTokenOutput, FlagTokenReveal, TokenNeedDestination             Msg
+	TokenOneDestination, TokenBadExpires, NoClipboard, TokenFileExists Msg
+	TokenCreatePrompt, TokenCreateRequired, TokenCreated               Msg
+	TokenExpiresOn, TokenNeverExpires, TokenInClipboard, TokenInFile   Msg
+	TokenNotDelivered, TokenLeftBehind                                 Msg
+	TokensRevokeUse, TokensRevokeShort, TokenNotFound, TokenAmbiguous  Msg
+	TokenRevokePrompt, TokenRevokeRequired, TokenRevoked               Msg
+
 	// init
 	InitShort, InitLong, FlagFrom, FlagInitYes, InitNeedFlags Msg
 	InitLinked, InitNoFile, InitImportPrompt, InitImportLater Msg
@@ -292,6 +309,214 @@ The JOHNNYCAT_TOKEN variable, when set, wins over the stored token. ` + "`johnny
 	ChooseNoTerminal: Msg{
 		PT: "sem terminal interativo: informe --project e --env",
 		EN: "no interactive terminal: pass --project and --env",
+	},
+	ProjectsCreateUse: Msg{
+		PT: "create NOME",
+		EN: "create NAME",
+	},
+	ProjectsCreateShort: Msg{
+		PT: "Cria um projeto, com os ambientes dev, stg e prd",
+		EN: "Create a project, with the dev, stg and prd environments",
+	},
+	FlagWorkspace: Msg{
+		PT: "workspace do projeto, pelo nome ou pelo id; necessário quando você está em mais de um",
+		EN: "workspace of the project, by name or id; needed when you are in more than one",
+	},
+	NeedLogin: Msg{
+		PT: "esse comando é para o login de uma pessoa, e um service token está em uso. Rode `johnnycat login`",
+		EN: "this command takes a person's login, and a service token is in use. Run `johnnycat login`",
+	},
+	NoWorkspaces: Msg{
+		PT: "você não está em nenhum workspace; crie um no painel",
+		EN: "you are in no workspace; create one in the dashboard",
+	},
+	WorkspaceNotFound: Msg{
+		PT: "workspace %q não encontrado (você está em: %s)",
+		EN: "workspace %q not found (you are in: %s)",
+	},
+	WorkspaceAmbiguous: Msg{
+		PT: "mais de um workspace se chama %q; informe o id em --workspace",
+		EN: "more than one workspace is named %q; pass the id in --workspace",
+	},
+	NeedWorkspace: Msg{
+		PT: "você está em mais de um workspace: informe --workspace (%s)",
+		EN: "you are in more than one workspace: pass --workspace (%s)",
+	},
+	PromptWorkspace: Msg{
+		PT: "Workspace",
+		EN: "Workspace",
+	},
+	ProjectCreated: Msg{
+		PT: "Projeto %s criado em %s, com os ambientes %s.",
+		EN: "Project %s created in %s, with the environments %s.",
+	},
+	NeedProject: Msg{
+		PT: "informe o projeto com --project, ou rode numa pasta ligada com `johnnycat setup`",
+		EN: "pass the project with --project, or run it in a folder linked with `johnnycat setup`",
+	},
+	TokensShort: Msg{
+		PT: "Lista, cria e revoga os service tokens de um projeto",
+		EN: "List, create and revoke the service tokens of a project",
+	},
+	TokensLong: Msg{
+		PT: "Lista os service tokens do projeto, sem os valores. Pede o login de quem administra o workspace.",
+		EN: "Lists the service tokens of the project, without the values. Needs the login of a workspace admin.",
+	},
+	ColEnvironment: Msg{
+		PT: "AMBIENTE",
+		EN: "ENVIRONMENT",
+	},
+	ColAccess: Msg{
+		PT: "PERMISSÃO",
+		EN: "ACCESS",
+	},
+	ColExpires: Msg{
+		PT: "VENCE",
+		EN: "EXPIRES",
+	},
+	ColLastUsed: Msg{
+		PT: "ÚLTIMO USO",
+		EN: "LAST USED",
+	},
+	AccessRead: Msg{
+		PT: "leitura",
+		EN: "read",
+	},
+	AccessWrite: Msg{
+		PT: "leitura e escrita",
+		EN: "read and write",
+	},
+	Never: Msg{
+		PT: "nunca",
+		EN: "never",
+	},
+	DoesNotExpire: Msg{
+		PT: "não vence",
+		EN: "does not expire",
+	},
+	NoTokens: Msg{
+		PT: "Nenhum service token em %s.",
+		EN: "No service tokens in %s.",
+	},
+	TokensCreateUse: Msg{
+		PT: "create NOME",
+		EN: "create NAME",
+	},
+	TokensCreateShort: Msg{
+		PT: "Cria um service token e entrega o valor sem mostrá-lo",
+		EN: "Create a service token and deliver the value without showing it",
+	},
+	TokensCreateLong: Msg{
+		PT: "Cria um service token de um ambiente. O valor só existe neste momento, e o comando\nnão o mostra: escolha para onde ele vai.\n\n  --store     guarda para esta pasta, como `johnnycat setup --token`\n  --copy      manda para a área de transferência\n  -o ARQUIVO  grava num arquivo novo, que só o seu usuário lê\n  --reveal    imprime o valor, para encaminhar a outro comando:\n              johnnycat tokens create ci -e prd --yes --reveal | gh secret set JOHNNYCAT_TOKEN\n\nO token é só de leitura, a menos de --write, e vence em 90 dias, a menos de --expires.\nEm um ambiente de produção o comando pede confirmação; sem terminal, use --yes.",
+		EN: "Creates a service token for one environment. The value exists only at this moment, and\nthe command does not show it: choose where it goes.\n\n  --store     store it for this folder, like `johnnycat setup --token`\n  --copy      send it to the clipboard\n  -o FILE     write it to a new file that only your user reads\n  --reveal    print the value, to pipe into another command:\n              johnnycat tokens create ci -e prd --yes --reveal | gh secret set JOHNNYCAT_TOKEN\n\nThe token is read-only unless --write is given, and expires in 90 days unless --expires is given.\nIn a production environment the command asks for confirmation; without a terminal, use --yes.",
+	},
+	FlagTokenWrite: Msg{
+		PT: "o token também grava secrets",
+		EN: "the token also writes secrets",
+	},
+	FlagTokenExpires: Msg{
+		PT: "validade em dias: 7, 30, 90, 365 ou never",
+		EN: "validity in days: 7, 30, 90, 365 or never",
+	},
+	FlagTokenStore: Msg{
+		PT: "guarda o token para esta pasta e liga a pasta ao projeto e ao ambiente",
+		EN: "store the token for this folder and link the folder to the project and environment",
+	},
+	FlagTokenCopy: Msg{
+		PT: "manda o token para a área de transferência",
+		EN: "send the token to the clipboard",
+	},
+	FlagTokenOutput: Msg{
+		PT: "grava o token num arquivo novo, que só o seu usuário lê",
+		EN: "write the token to a new file that only your user reads",
+	},
+	FlagTokenReveal: Msg{
+		PT: "imprime o valor do token na saída padrão",
+		EN: "print the value of the token to standard output",
+	},
+	TokenNeedDestination: Msg{
+		PT: "nada foi criado: diga para onde o valor vai, com --store (esta pasta), --copy (área de transferência), -o ARQUIVO ou --reveal (imprime)",
+		EN: "nothing was created: say where the value goes, with --store (this folder), --copy (clipboard), -o FILE or --reveal (print)",
+	},
+	TokenOneDestination: Msg{
+		PT: "nada foi criado: use só um entre --store, --copy, -o e --reveal",
+		EN: "nothing was created: use only one of --store, --copy, -o and --reveal",
+	},
+	TokenBadExpires: Msg{
+		PT: "validade %q não aceita: use 7, 30, 90, 365 ou never",
+		EN: "validity %q not accepted: use 7, 30, 90, 365 or never",
+	},
+	NoClipboard: Msg{
+		PT: "nada foi criado: não achei um programa de área de transferência nesta máquina. Use --store ou -o ARQUIVO",
+		EN: "nothing was created: no clipboard program was found on this machine. Use --store or -o FILE",
+	},
+	TokenFileExists: Msg{
+		PT: "nada foi criado: %s já existe, e não é sobrescrito",
+		EN: "nothing was created: %s already exists, and is not overwritten",
+	},
+	TokenCreatePrompt: Msg{
+		PT: "Criar o service token %q de %s/%s, que é produção, com permissão de %s? [s/N] ",
+		EN: "Create the service token %q for %s/%s, which is production, with %s access? [y/N] ",
+	},
+	TokenCreateRequired: Msg{
+		PT: "criar um service token de %s/%s, que é produção, exige confirmação: repita o comando com --yes",
+		EN: "creating a service token for %s/%s, which is production, needs confirmation: run the command again with --yes",
+	},
+	TokenCreated: Msg{
+		PT: "Service token %q criado para %s/%s, com permissão de %s; %s.",
+		EN: "Service token %q created for %s/%s, with %s access; %s.",
+	},
+	TokenExpiresOn: Msg{
+		PT: "vence em %s",
+		EN: "expires on %s",
+	},
+	TokenNeverExpires: Msg{
+		PT: "não vence",
+		EN: "does not expire",
+	},
+	TokenInClipboard: Msg{
+		PT: "O valor está na área de transferência, e não aparece de novo. Cole onde ele vai ser usado e depois copie outra coisa por cima.",
+		EN: "The value is in the clipboard, and is not shown again. Paste it where it will be used, then copy something else over it.",
+	},
+	TokenInFile: Msg{
+		PT: "O valor está em %s, que só o seu usuário lê. Apague o arquivo depois de levar o token ao destino.",
+		EN: "The value is in %s, which only your user reads. Delete the file once the token is where it belongs.",
+	},
+	TokenNotDelivered: Msg{
+		PT: "o token foi criado, mas não pôde ser entregue (%v); ele foi revogado, e nada ficou para trás",
+		EN: "the token was created but could not be delivered (%v); it was revoked, and nothing was left behind",
+	},
+	TokenLeftBehind: Msg{
+		PT: "o token %q foi criado, mas não pôde ser entregue (%v), e o valor se perdeu. Revogue com `johnnycat tokens revoke %s`",
+		EN: "the token %q was created but could not be delivered (%v), and the value is lost. Revoke it with `johnnycat tokens revoke %s`",
+	},
+	TokensRevokeUse: Msg{
+		PT: "revoke NOME",
+		EN: "revoke NAME",
+	},
+	TokensRevokeShort: Msg{
+		PT: "Revoga um service token, pelo nome ou pelo id",
+		EN: "Revoke a service token, by name or id",
+	},
+	TokenNotFound: Msg{
+		PT: "nenhum service token %q em %s. `johnnycat tokens` lista os que existem",
+		EN: "no service token %q in %s. `johnnycat tokens` lists the ones that exist",
+	},
+	TokenAmbiguous: Msg{
+		PT: "mais de um service token se chama %q; nenhum foi revogado. Informe o id, ou o ambiente com -e: %s",
+		EN: "more than one service token is named %q; none was revoked. Pass the id, or the environment with -e: %s",
+	},
+	TokenRevokePrompt: Msg{
+		PT: "Revogar o service token %q de %s/%s? Quem usa esse token deixa de ler os secrets na hora. [s/N] ",
+		EN: "Revoke the service token %q of %s/%s? Whatever uses it stops reading the secrets right away. [y/N] ",
+	},
+	TokenRevokeRequired: Msg{
+		PT: "revogar o service token %q de %s/%s exige confirmação: repita o comando com --yes",
+		EN: "revoking the service token %q of %s/%s needs confirmation: run the command again with --yes",
+	},
+	TokenRevoked: Msg{
+		PT: "Service token %q de %s/%s revogado.",
+		EN: "Service token %q of %s/%s revoked.",
 	},
 
 	InitShort: Msg{
