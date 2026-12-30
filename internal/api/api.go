@@ -125,6 +125,14 @@ type Me struct {
 	Production *bool `json:"production,omitempty"`
 	// When a service token expires; nil when it never does or the server does not say.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	// The workspaces of a person; a service token has none.
+	Workspaces []Workspace `json:"workspaces,omitempty"`
+}
+
+type Workspace struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Role string `json:"role"`
 }
 
 func (c *Client) Me(ctx context.Context) (m Me, err error) {
@@ -186,6 +194,44 @@ func (c *Client) Projects(ctx context.Context) ([]Project, error) {
 	var out struct{ Projects []Project }
 	err := c.do(ctx, "GET", "/projects", nil, &out)
 	return out.Projects, err
+}
+
+// CreateProject returns the id of the new project.
+func (c *Client) CreateProject(ctx context.Context, workspaceID, slug string) (string, error) {
+	var out struct{ ID string }
+	err := c.do(ctx, "POST", "/workspaces/"+url.PathEscape(workspaceID)+"/projects", map[string]string{"slug": slug}, &out)
+	return out.ID, err
+}
+
+// ServiceToken is what the server tells about a token; the value is not part of it.
+type ServiceToken struct {
+	ID          string     `json:"id"`
+	Name        string     `json:"name"`
+	Environment string     `json:"environment"`
+	CanWrite    bool       `json:"can_write"`
+	CreatedBy   string     `json:"created_by"`
+	CreatedAt   time.Time  `json:"created_at"`
+	LastUsedAt  *time.Time `json:"last_used_at"`
+	ExpiresAt   *time.Time `json:"expires_at"`
+}
+
+func (c *Client) Tokens(ctx context.Context, projectID string) ([]ServiceToken, error) {
+	var out struct{ Tokens []ServiceToken }
+	err := c.do(ctx, "GET", "/projects/"+url.PathEscape(projectID)+"/tokens", nil, &out)
+	return out.Tokens, err
+}
+
+// CreateToken returns the value of the new token, which the server shows only
+// here. days is 0 for a token that does not expire.
+func (c *Client) CreateToken(ctx context.Context, projectID, name, env string, canWrite bool, days int) (string, error) {
+	var out struct{ Token string }
+	err := c.do(ctx, "POST", "/projects/"+url.PathEscape(projectID)+"/tokens",
+		map[string]any{"name": name, "environment": env, "can_write": canWrite, "expires_in_days": days}, &out)
+	return out.Token, err
+}
+
+func (c *Client) RevokeToken(ctx context.Context, projectID, id string) error {
+	return c.do(ctx, "DELETE", "/projects/"+url.PathEscape(projectID)+"/tokens/"+url.PathEscape(id), nil, nil)
 }
 
 // Env points to an environment of a project.

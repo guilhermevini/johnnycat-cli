@@ -127,7 +127,7 @@ func newRoot(a *app) *cobra.Command {
 	f.StringVar(&a.host, "host", "", tr.FlagHost.String())
 	f.StringVarP(&a.project, "project", "p", "", tr.FlagProject.String())
 	f.StringVarP(&a.env, "env", "e", "", tr.FlagEnv.String())
-	root.AddCommand(a.loginCmd(), a.logoutCmd(), a.whoamiCmd(), a.projectsCmd(), a.setupCmd(), a.initCmd(), a.runCmd(), a.secretsCmd(), a.updateCmd())
+	root.AddCommand(a.loginCmd(), a.logoutCmd(), a.whoamiCmd(), a.projectsCmd(), a.tokensCmd(), a.setupCmd(), a.initCmd(), a.runCmd(), a.secretsCmd(), a.updateCmd())
 	return root
 }
 
@@ -331,6 +331,12 @@ func (a *app) whoamiCmd() *cobra.Command {
 }
 
 func (a *app) projectsCmd() *cobra.Command {
+	cmd := a.projectsListCmd()
+	cmd.AddCommand(a.projectsCreateCmd())
+	return cmd
+}
+
+func (a *app) projectsListCmd() *cobra.Command {
 	return a.jsonFlag(&cobra.Command{
 		Use: "projects", Short: tr.ProjectsShort.String(), Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

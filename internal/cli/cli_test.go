@@ -4,11 +4,13 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -32,6 +34,12 @@ type fake struct {
 	production []string   // nil is a server without the mark
 	status     int        // when set, every call is answered with it
 	expires    *time.Time // when the service token expires; nil is one that never does
+	// What a person manages: workspaces, projects created and service tokens.
+	workspaces []map[string]string
+	created    []map[string]any
+	tokens     []map[string]any
+	issued     map[string]bool // values of the tokens created, accepted as service tokens
+	bodies     []string        // what the server wrote, to check that no value leaks into a list
 }
 
 func newFake(t *testing.T) *fake {
@@ -44,7 +52,8 @@ func newFake(t *testing.T) *fake {
 		t.Setenv(k, "")
 	}
 	t.Chdir(t.TempDir())
-	f := &fake{secrets: map[string]string{"A": "1", "MULTI": "x\ny"}}
+	f := &fake{secrets: map[string]string{"A": "1", "MULTI": "x\ny"}, issued: map[string]bool{},
+		workspaces: []map[string]string{{"id": "w1", "name": "Acme", "role": "owner"}}}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.calls = append(f.calls, r.Method+" "+r.URL.Path)
 		f.langs = append(f.langs, r.Header.Get("Accept-Language"))
@@ -66,6 +75,9 @@ func newFake(t *testing.T) *fake {
 			return
 		}
 		auth := r.Header.Get("Authorization")
+		if f.issued[strings.TrimPrefix(auth, "Bearer ")] {
+			auth = "Bearer svc"
+		}
 		if auth != "Bearer cli" && auth != "Bearer svc" {
 			w.WriteHeader(401)
 			io.WriteString(w, `{"error":{"code":"unauthorized","message":"Entre na sua conta."}}`)
@@ -82,17 +94,68 @@ func newFake(t *testing.T) *fake {
 			}
 			put(me)
 		case r.URL.Path == "/api/v1/me":
-			put(map[string]string{"type": "user", "name": "Ana", "email": "ana@x.com"})
+			put(map[string]any{"type": "user", "name": "Ana", "email": "ana@x.com", "workspaces": f.workspaces})
+		case auth == "Bearer svc" && (strings.HasSuffix(r.URL.Path, "/tokens") || strings.Contains(r.URL.Path, "/tokens/") || strings.HasPrefix(r.URL.Path, "/api/v1/workspaces/")):
+			w.WriteHeader(403)
+			io.WriteString(w, `{"error":{"code":"user_required","message":"Só para pessoas."}}`)
+		case strings.HasPrefix(r.URL.Path, "/api/v1/workspaces/") && strings.HasSuffix(r.URL.Path, "/projects") && r.Method == "POST":
+			var in struct{ Slug string }
+			json.NewDecoder(r.Body).Decode(&in)
+			ws := strings.Split(r.URL.Path, "/")[4]
+			name := ""
+			for _, w := range f.workspaces {
+				if w["id"] == ws {
+					name = w["name"]
+				}
+			}
+			if in.Slug == "api" {
+				w.WriteHeader(409)
+				io.WriteString(w, `{"error":{"code":"slug_taken","message":"Já existe um projeto com esse nome."}}`)
+				return
+			}
+			id := fmt.Sprint("new", len(f.created)+1)
+			f.created = append(f.created, map[string]any{"id": id, "slug": in.Slug, "workspace_id": ws, "workspace_name": name, "environments": []string{"dev", "stg", "prd"}, "production": []string{"prd"}})
+			w.WriteHeader(201)
+			put(map[string]string{"id": id, "slug": in.Slug})
+		case strings.HasSuffix(r.URL.Path, "/tokens") && r.Method == "GET":
+			b, _ := json.Marshal(map[string]any{"tokens": append([]map[string]any{}, f.tokens...)})
+			f.bodies = append(f.bodies, string(b))
+			w.Write(b)
+		case strings.HasSuffix(r.URL.Path, "/tokens") && r.Method == "POST":
+			var in struct {
+				Name, Environment string
+				CanWrite          bool `json:"can_write"`
+				ExpiresInDays     int  `json:"expires_in_days"`
+			}
+			json.NewDecoder(r.Body).Decode(&in)
+			n := len(f.issued) + 1
+			tok := map[string]any{"id": fmt.Sprint("t", n), "name": in.Name, "environment": in.Environment, "can_write": in.CanWrite,
+				"created_by": "ana@x.com", "created_at": time.Now().Add(time.Duration(n) * time.Millisecond), "last_used_at": nil, "expires_at": nil}
+			if in.ExpiresInDays > 0 {
+				tok["expires_at"] = time.Now().AddDate(0, 0, in.ExpiresInDays)
+			}
+			value := fmt.Sprint("jcs_value_", n)
+			f.tokens, f.issued[value] = append(f.tokens, tok), true
+			w.WriteHeader(201)
+			put(map[string]string{"token": value})
+		case strings.Contains(r.URL.Path, "/tokens/") && r.Method == "DELETE":
+			id := path.Base(r.URL.Path)
+			f.tokens = slices.DeleteFunc(f.tokens, func(t map[string]any) bool { return t["id"] == id })
+			w.WriteHeader(204)
 		case r.URL.Path == "/api/v1/projects":
 			api := map[string]any{"id": "id1", "slug": "api", "workspace_name": "Acme", "environments": []string{"dev", "prd"}}
 			if f.production != nil {
 				api["production"] = f.production
 			}
-			put(map[string]any{"projects": []any{
+			list := []any{
 				api,
 				map[string]any{"id": "id2", "slug": "web", "workspace_name": "Acme", "environments": []string{"dev"}},
 				map[string]any{"id": "id3", "slug": "web", "workspace_name": "Other", "environments": []string{"dev"}},
-			}})
+			}
+			for _, p := range f.created {
+				list = append(list, p)
+			}
+			put(map[string]any{"projects": list})
 		case strings.HasSuffix(r.URL.Path, "/secrets/compare"):
 			if auth == "Bearer svc" {
 				w.WriteHeader(403)
