@@ -52,6 +52,8 @@ johnnycat run -- npm start      # run with the secrets in the environment
 | `secrets import FILE` | sets everything from a `.env` or JSON file |
 | `secrets download -f env\|docker\|json\|yaml` | exports; `--nested` nests JSON and YAML at `__` |
 | `secrets diff [ENV] OTHER` | compares two environments, without values |
+| `secrets verify FILE` | checks a `.env` or JSON file against the environment, without values |
+| `secrets copy NAME --to PROJECT/ENV` | copies secrets to another environment, without values |
 | `projects`, `whoami`, `logout` | `whoami` also says when the service token in use expires (`expires_at` in `--json`) |
 | `projects create NAME` | creates a project, with `--workspace` when you are in more than one |
 | `tokens` | lists the service tokens of the project, without values |
@@ -59,6 +61,20 @@ johnnycat run -- npm start      # run with the secrets in the environment
 | `tokens revoke NAME` | revokes a service token, after confirming |
 
 In an environment that inherits from another project's environment, `run` and `secrets download` deliver the inherited values too, and `secrets` and `secrets diff` say where each value comes from (`origin` and `inherited_from` in `--json`).
+
+`secrets verify` and `secrets copy` do what would otherwise take printing values:
+
+```sh
+# did the migration change anything? names only, exit code 1 when something differs
+johnnycat secrets verify .env -e prd
+
+# does the running container have every secret, with the current values?
+docker compose exec -T api cat /proc/1/environ | johnnycat secrets verify - --ignore-extra
+
+# take a value to another project, or to another environment of this one
+johnnycat secrets copy REDIS_URL -p api -e dev --to worker/dev
+johnnycat secrets copy STRIPE_KEY -e stg --to prd
+```
 
 `tokens create` never prints the value unless asked to. It needs one destination: `--store` (this folder), `--copy` (the clipboard), `-o FILE` (a new file only your user reads) or `--reveal` (standard output, to pipe into another command such as `gh secret set`). The token is read-only and lasts 90 days unless `--write` and `--expires` say otherwise, and production asks for confirmation. These commands take the login of a person: an admin for tokens, a developer for projects.
 
