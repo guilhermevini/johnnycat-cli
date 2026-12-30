@@ -99,7 +99,7 @@ The [CLI reference](https://johnnycat.net/en/docs/cli/) covers programs that onl
 
 ## CI, servers and agents
 
-- [CI and servers](https://johnnycat.net/en/docs/ci/): service tokens, GitHub Actions without a stored token, VPS and Docker.
+- [CI and servers](https://johnnycat.net/en/docs/ci/): service tokens, GitHub Actions without a stored token, VPS and Docker, and [deploying a Compose stack with one project per service](https://johnnycat.net/en/docs/ci/#deploying-several-services).
 - [Agents](https://johnnycat.net/en/docs/agents/): the [skill](skills/johnnycat/SKILL.md) that keeps the values out of the conversation, and how to install it.
 - [Security](https://johnnycat.net/en/docs/security/): how secrets are stored. It is not zero-knowledge.
 

@@ -174,6 +174,15 @@ johnnycat run -- docker compose up -d
 johnnycat secrets download --format docker -o /run/app.env   # when a file is needed
 ```
 
+When each service of one `compose.yaml` has its own project, each has its own token, kept for a subfolder named after the service. Never run `docker compose up -d` for the whole stack: bring up one service at a time, in `depends_on` order, from its folder, with `--no-deps`:
+
+```sh
+cd /srv/app/api && johnnycat run -- docker compose -f /srv/app/compose.yaml up -d --no-deps --wait api
+cd /srv/app/migrate && johnnycat run -- docker compose -f /srv/app/compose.yaml run --rm --no-deps -T migrate
+```
+
+The second form is for a service that runs and ends (a migration, an init container): `up --wait` fails on it with "exited (0)" even when it succeeded. Services with no secrets come up by name, outside `johnnycat run`. The full deploy script is at https://johnnycat.net/en/docs/ci/#deploying-several-services.
+
 As a systemd service, the token comes from a file that only root reads (mode 600, a single `JOHNNYCAT_TOKEN=` line), which the person creates:
 
 ```ini
