@@ -353,6 +353,10 @@ func TestConfirm(t *testing.T) {
 func TestConfirmFollowsProductionMark(t *testing.T) {
 	f := newFake(t)
 	f.production = []string{"live"}
+	t.Setenv("JOHNNYCAT_HOST", f.URL)
+	if _, err := creds.Save(f.URL, "cli"); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(".johnnycat.yaml", []byte("project: id1\nenvironment: live\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
